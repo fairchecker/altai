@@ -99,12 +99,21 @@ class Consolidator:
     # ------------------------------------------------------------------
     # Iteration helpers
     # ------------------------------------------------------------------
-    def _active_records(self, max_episode: Optional[int] = None):
+    def _active_records(
+        self,
+        max_episode: Optional[int] = None,
+        *,
+        include_superseded: bool = False,
+    ):
         for handle in self.memory.handles(only_active=True):
             rec = self.memory.read(handle)
             if rec is None:
                 continue
             if max_episode is not None and rec.episode_id > max_episode:
+                continue
+            # State transitions mark the old record valid_until=step.  Such a
+            # record is historical, not a candidate for a current semantic fact.
+            if not include_superseded and rec.valid_until != INT64_MAX:
                 continue
             yield handle, rec
 

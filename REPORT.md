@@ -10,7 +10,7 @@
 
 | Milestone | Статус | Главный измеренный результат |
 |---|---|---|
-| **M0** | Готов | 6/6 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward 0.767 |
+| **M0** | Готов | 6/6 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward **1.000** |
 | **M1** | Готов | KVMemory: 2×2 pass rate **1.00** по всем квадрантам; SimHash angular MAE **0.0125**; арена **2118 B/slot** ≤ 2208; generational safety — все проверки true |
 | **M2** | Готов | ΔP истинной причины **0.810** против дистрактора **0.018**; random-seen: WM echo error **0.214** vs LTM **0.612**; random-unseen WM **0.773**; WorldSim queries **12/12** |
 | **M3** | Готов | retry `sleep(1)` побитово идентичен; редкая запись выживает 20 эпох, обычная удалена; graduation даёт **+70 п.п.** recall на unseen-контексте при exception recall **1.00**; revoke факта работает |
@@ -119,28 +119,28 @@ Contextual episode (12 запросов на seed):
 
 | Memory | mean reward | DEFAULT pass | EXCEPTION pass |
 |---|---:|---:|---:|
-| PlainKNN | −0.067 | 0.60 | 0.33 |
+| PlainKNN | 0.033 | 0.63 | 0.40 |
 | NoContext | 0.000 | 0.00 | 1.00 |
-| TripleBound | **0.767** | 0.60 | 1.00 |
+| TripleBound | **1.000** | 1.00 | 1.00 |
 | FIFO | 0.000 | 0.00 | 0.00 |
 
 Hazard episode (8 событий/seed, 24 запроса; `world_reward=-1` у hazard, 0 у safe move):
 
 | Memory | mean reward | accuracy | wrong | abstain | CAUSAL | HAZARD_LOC | SAFE_MOVE |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PlainKNN | 0.367 | 0.683 | 0.317 | 0.000 | 1.00 | 0.525 | 0.525 |
-| NoContext | **0.667** | **0.833** | 0.167 | 0.000 | 1.00 | 0.500 | 1.00 |
-| TripleBound | 0.375 | 0.467 | 0.092 | 0.442 | 1.00 | 0.200 | 0.200 |
-| FIFO | 0.333 | 0.500 | 0.167 | 0.333 | 0.500 | 0.500 | 0.500 |
+| PlainKNN | **0.683** | **0.842** | 0.158 | 0.000 | 1.00 | 0.53 | 1.00 |
+| NoContext | 0.667 | 0.833 | 0.167 | 0.000 | 1.00 | 0.50 | 1.00 |
+| TripleBound | 0.658 | 0.725 | 0.067 | 0.208 | 1.00 | 0.20 | 0.97 |
+| FIFO | 0.333 | 0.500 | 0.167 | 0.333 | 0.50 | 0.50 | 0.50 |
 
-NoContext выигрывает hazard suite: ключи `(rel, subject)` для `CAUSES` и `LOCATED_IN` фактически уникальны на актора/опасность, перезапись не мешает, а context-binding TripleBound страдает от повторного использования одной hazard разными акторами и от смешения контекстов storm/normal. Это хороший отрицательный контроль: контекстное связывание не является универсально лучшим.
+После устранения cross-suite загрязнения (fresh memory на каждый suite) hazard suite выигрывает PlainKNN по mean reward (0.683), NoContext близко (0.667), TripleBound хуже (0.658). Причина — `HAZARD_LOC`: одна и та же hazard используется несколькими акторами, и context-binding TripleBound не может различить их локации (pass 0.20), тогда как простая перезапись ключа `(rel, subject)` частично спасает. Это полезный отрицательный контроль: контекстное связывание не является универсально лучшим. Первый прогон (с общими для всех suite memory) давал смещённые числа; в отчёте и JSON — только fresh-memory значения.
 
 ### 3.4 Почему получилось именно так
 
 - Все baseline’ы, кроме TripleBound, игнорируют контекст, поэтому на contextual episode либо перезаписывают default исключением (NoContext), либо вытесняют ассоциации шумом (FIFO), либо путают default/exception (PlainKNN).
-- TripleBound связывает subject·rel·context и потому разделяет default/exception, но **не разделяет identity и similarity**: на квадранте B он, как и все, отвечает локацией look-alike. Это ровно та проблема, ради которой вводится `EntityStore` + identity-gating в M1.
+- TripleBound связывает subject·rel·context и на чистом contextual episode решает задачу идеально (1.000; после fresh-memory rerun), но **не разделяет identity и similarity**: на квадранте B он, как и все, отвечает локацией look-alike. Это ровно та проблема, ради которой вводится `EntityStore` + identity-gating в M1.
 - Abstention на квадранте D у всех — следствие отсутствия записей `OWNS`, а не интеллекта.
-- Hazard suite показывает обратную сторону TripleBound: при повторяющихся hazard-сущностях и двух контекстах (storm/normal) связанный ключ теряет точность, тогда как простая перезапись `(rel, subject)` случайно оказывается сильной. Это ещё один аргумент, что 200-context критерий надо проверять на адверсариальном, а не на случайном наборе.
+- Hazard suite показывает обратную сторону TripleBound: при повторяющихся hazard-сущностях и двух контекстах (storm/normal) связанный ключ теряет точность на `HAZARD_LOC` (0.20), тогда как простая перезапись `(rel, subject)` частично спасает. Это ещё один аргумент, что 200-context критерий надо проверять на адверсариальном, а не на случайном наборе.
 
 ---
 
@@ -370,6 +370,9 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 - **Кластеризация контекстов обязательна.** Без неё три повтора одного exception-контекста дают max ctx similarity 1.0 и группа никогда не graduating’ится; с кластеризацией повтор одной и той же ситуации не считается diversity. Это не описано буквально в спецификации, но необходимо для работоспособности критерия.
 - **Semantic fallback не исправляет уверенно неверный episodic ответ.** Если LTM отвечает (пусть и неверно) с прохождением порогов, semantic не вызывается. Это сознательный приоритет exception override.
 - **Факты пересчитываются из активных записей при каждом consolidate.** Это упрощает revocation, но стоимость O(active slots × groups); для 120k слотов нужен инкрементальный вариант.
+- **`sleep(epoch)` делает один decay-шаг на новый watermark, без catch-up за пропущенные эпохи.** Если вызвать `sleep(10)` после `sleep(1)`, decay применится один раз, а не девять. Это соответствует проверенному сценарию «advance by 1», но не является полным календарным catch-up; для него нужен цикл по эпохам.
+- **Graduation рассматривает только открытые записи** (`valid_until == INT64_MAX`); state-transition записи с конечным `valid_until` исключены, чтобы историческая локация не воскресала как текущий semantic fact.
+- **Semantic facts обновляют reliability/provenance только при `consolidate`/`refresh`.** `sleep(epoch)` без `up_to_episode` применяет decay к записям, но не пересобирает факты; вызывающий должен передать `up_to_episode` или вызвать `refresh`.
 
 ---
 
