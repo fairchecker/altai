@@ -17,8 +17,12 @@ class SimConfig:
     num_lookalike_pairs: int = 6
     lookalike_cos_min: float = 0.88
     lookalike_cos_max: float = 0.95
-    obs_noise_std: float = 0.12
-    context_noise_std: float = 0.10
+    # Per-dimension Gaussian noise. With embed_dim=128 the induced cosine is
+    # 1/sqrt(1 + d*sigma^2): sigma=0.02 -> cos ~= 0.951, sigma=0.12 -> cos ~= 0.35.
+    # The defaults below keep repeated observations of the same entity well above
+    # the look-alike ceiling while leaving look-alike twins ambiguous.
+    obs_noise_std: float = 0.02
+    context_noise_std: float = 0.02
     episode_steps: int = 60
     query_reward_correct: float = 1.0
     query_reward_wrong: float = -1.0

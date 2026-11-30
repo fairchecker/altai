@@ -39,7 +39,7 @@ class PlainKNNMemory(BaseBaselineMemory):
     """
 
     def __init__(self, abstention: Optional[AbstentionConfig] = None) -> None:
-        self.abstention = abstention or AbstentionConfig(min_similarity=0.50, min_margin=0.0)
+        self.abstention = abstention or AbstentionConfig(min_similarity=0.30, min_margin=0.0)
         self._records: List[Tuple[RelationType, np.ndarray, int]] = []
 
     def ingest(self, obs: Observation) -> None:
