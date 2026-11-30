@@ -6,4 +6,3 @@ __pycache__/
 *.npy
 *.npz
 artifacts/
-reports/*.json
