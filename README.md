@@ -44,5 +44,5 @@ Full report with numbers, deviations and falsification decisions:
 `main` contains all milestone branches (`milestone-0` … `milestone-6`,
 tags `m0` … `m6`) and the final report. M4 REINFORCE was removed from the
 working architecture by the falsification criterion. The live M5 campaign also
-removed `ShadowMLPGate` from the working path; `HeuristicGate` is the default.
+removed `ShadowMLPGate` from the working path; `HeuristicGate` remains the supported gate.
 Stage A.5 modules are available behind Agent flags.

@@ -87,7 +87,7 @@ main
 └── milestone-6  tag m6
 ```
 
-Each milestone was merged into `main` with `--no-ff`; history retains separate M1–M6 commits and a separate commit with the expanded M1 experiments. The final report/audit work is also on `main`, tagged `final`.
+Each milestone was merged into `main` with `--no-ff`; history retains separate M1–M6 commits and a separate commit with the expanded M1 experiments. The final report/audit work is also on `main`, tagged `final` and `v6`.
 
 ---
 
