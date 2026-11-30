@@ -18,7 +18,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from config import AbstentionConfig, MemoryConfig
+from config import AbstentionConfig, DEFAULT_RELATION_WEIGHTS, MemoryConfig
 from src.context import ContextState, direct_context_state
 from src.hdc_ops import SimHashProjection
 from src.index_backend import (
@@ -164,10 +164,11 @@ class DecisionPolicy:
         reliabilities = X[:, 4]
         rewards = np.array([s.reward_if_answered for s in samples], dtype=np.float64)
 
-        best = None  # (reward, coverage, tau_p, tau_m, tau_r)
-        tau_p_grid = np.linspace(0.02, 0.98, 25)
+        best = None  # (expected_reward, coverage, tau_p, tau_m, tau_r)
+        tau_p_grid = np.linspace(0.02, 0.94, 24)
         tau_m_grid = np.linspace(-0.25, 0.95, 25)
         tau_r_grid = np.array([0.0, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9])
+        n_samples = len(samples)
         for tp in tau_p_grid:
             pass_p = probs > tp
             for tm in tau_m_grid:
@@ -180,14 +181,15 @@ class DecisionPolicy:
                     coverage = float(answer.mean())
                     if coverage < min_coverage:
                         continue
-                    reward = float(rewards[answer].sum() / max(1, answer.sum())) if np.any(answer) else 0.0
-                    # Objective: mean per-decision reward, then coverage, then a
-                    # conservative (higher) confidence threshold.
-                    if best is None or (reward, coverage, tp) > best[:3]:
-                        best = (reward, coverage, float(tp), float(tm), float(tr))
+                    # Expected per-query reward over ALL samples: correct +1,
+                    # wrong -1, abstain 0.  This avoids the conditional-precision
+                    # degenerate solution that answers only a trivial subset.
+                    expected_reward = float(rewards[answer].sum() / n_samples)
+                    if best is None or (expected_reward, coverage, tp) > best[:3]:
+                        best = (expected_reward, coverage, float(tp), float(tm), float(tr))
         if best is None:  # fall back to the defaults
             best = (0.0, 0.0, self.tau_p, self.tau_m, self.tau_r)
-        reward, coverage, tp, tm, tr = best
+        expected_reward, coverage, tp, tm, tr = best
         self.tau_p, self.tau_m, self.tau_r = tp, tm, tr
 
         answer = (probs > tp) & (margins > tm) & (reliabilities > tr)
@@ -195,7 +197,7 @@ class DecisionPolicy:
         return CalibrationReport(
             coverage=coverage,
             risk=risk,
-            mean_reward=reward,
+            mean_reward=expected_reward,
             ece=_expected_calibration_error(probs, y, n_bins=10),
             tau_p=tp,
             tau_m=tm,
@@ -257,6 +259,7 @@ class MultiHopAnswer:
     abstained: bool
     path: List[int]
     steps: List[QueryAnswer]
+    cycle: bool = False
 
 
 class KVMemory:
@@ -283,6 +286,8 @@ class KVMemory:
             omega_cont=self.cfg.omega_cont,
             omega_ctx=self.cfg.omega_ctx,
             lambda_fast=self.cfg.lambda_fast,
+            relation_weights=self.cfg.relation_weights or DEFAULT_RELATION_WEIGHTS,
+            use_relation_weights=self.cfg.use_relation_weights,
         )
         self.policy = decision_policy or DecisionPolicy()
         self._next_record_id = 1
@@ -401,10 +406,13 @@ class KVMemory:
                     "reliability": 0.0,
                 },
             )
+            rho = self.cfg.rho_flag if h.flagged else 1.0
+            r_eff = float(h.reliability) * float(rho)
+            eff_score = h.score - (self.cfg.delta_flag if h.flagged else 0.0)
             entry["support"] += 1
-            entry["reliability"] += h.reliability
-            if h.score > entry["best"]:
-                entry["best"] = h.score
+            entry["reliability"] += r_eff
+            if eff_score > entry["best"]:
+                entry["best"] = eff_score
                 entry["content"] = h.content_sim
                 entry["fast"] = h.fast_sim
                 entry["slow"] = h.slow_sim
@@ -413,10 +421,11 @@ class KVMemory:
         second_score = ordered[1][1]["best"] if len(ordered) > 1 else 0.0
         margin = float(top_stats["best"] - second_score)
         support = int(top_stats["support"])
-        reliability = float(support / (support + 0.5))
+        r_sum = float(top_stats["reliability"])
+        reliability = float(r_sum / (r_sum + 0.5))
         top_hit = max(
             (h for h in evidence if h.value_id == top_value),
-            key=lambda h: h.score,
+            key=lambda h: h.score - (self.cfg.delta_flag if h.flagged else 0.0),
         )
         features = self._features(top_hit, margin, reliability, support)
         confidence = self.policy.confidence(features, float(top_stats["best"]))
@@ -475,7 +484,7 @@ class KVMemory:
 
     def query_multihop(
         self,
-        chain: Sequence[Tuple[int, Optional[np.ndarray]]],
+        chain: Sequence,
         subject_id: int,
         subject_vec: np.ndarray,
         context: ContextState,
@@ -483,16 +492,26 @@ class KVMemory:
         gamma_hop: float = 0.9,
         at_time: Optional[int] = None,
     ) -> MultiHopAnswer:
-        """Calibrated multi-hop retrieval: prod P(correct_step) * gamma_hop^(k-1)."""
+        """Calibrated multi-hop retrieval: prod P(correct_step) * gamma_hop^(k-1).
+
+        ``chain`` accepts either relation ids or backwards-compatible
+        ``(rel_id, _)`` tuples.  A repeated entity id terminates the walk and
+        abstains with ``cycle=True``.
+        """
         if not chain:
             raise ValueError("chain must contain at least one hop")
+        rel_ids = [int(hop[0]) if isinstance(hop, (tuple, list)) else int(hop) for hop in chain]
         steps: List[QueryAnswer] = []
         path: List[int] = []
-        first_rel = int(chain[0][0])
+        visited = {int(subject_id)}
+        first_rel = rel_ids[0]
         ans = self.query(first_rel, subject_id, subject_vec, context, at_time=at_time)
         steps.append(ans)
         if ans.abstained:
             return MultiHopAnswer(UNRESOLVED_ID, 0.0, True, path, steps)
+        if int(ans.value_id) in visited:
+            return MultiHopAnswer(UNRESOLVED_ID, 0.0, True, path, steps, cycle=True)
+        visited.add(int(ans.value_id))
         path.append(int(ans.value_id))
         combined = float(ans.confidence)
 
@@ -504,8 +523,8 @@ class KVMemory:
             )
             current_key = None if rec is None else rec.value
 
-        for hop_idx in range(1, len(chain)):
-            rel_id = int(chain[hop_idx][0])
+        for hop_idx in range(1, len(rel_ids)):
+            rel_id = rel_ids[hop_idx]
             if current_key is None:
                 return MultiHopAnswer(UNRESOLVED_ID, 0.0, True, path, steps)
             ans = self.query_by_value(
@@ -514,6 +533,9 @@ class KVMemory:
             steps.append(ans)
             if ans.abstained:
                 return MultiHopAnswer(UNRESOLVED_ID, 0.0, True, path, steps)
+            if int(ans.value_id) in visited:
+                return MultiHopAnswer(UNRESOLVED_ID, 0.0, True, path, steps, cycle=True)
+            visited.add(int(ans.value_id))
             path.append(int(ans.value_id))
             rec = None
             if ans.hits:

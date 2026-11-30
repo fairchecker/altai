@@ -8,7 +8,7 @@ weights; identity is metadata and never derived from the content score.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -310,25 +310,35 @@ class RelationPartitionedExactBackend:
         omega_cont: float = 0.65,
         omega_ctx: float = 0.35,
         lambda_fast: float = 0.35,
+        relation_weights: Optional[Mapping[int, Tuple[float, float, float]]] = None,
+        use_relation_weights: bool = True,
     ) -> None:
         self.hdc_dim = int(hdc_dim)
         self.max_slots_per_rel = int(max_slots_per_rel)
         self.omega_cont = float(omega_cont)
         self.omega_ctx = float(omega_ctx)
         self.lambda_fast = float(lambda_fast)
+        self.relation_weights = dict(relation_weights) if relation_weights else {}
+        self.use_relation_weights = bool(use_relation_weights)
         self._parts: Dict[int, PartitionBackend] = {}
+
+    def weights_for(self, rel_id: int) -> Tuple[float, float, float]:
+        if self.use_relation_weights and int(rel_id) in self.relation_weights:
+            return self.relation_weights[int(rel_id)]
+        return (self.omega_cont, self.omega_ctx, self.lambda_fast)
 
     def partition(self, rel_id: int) -> PartitionBackend:
         key = int(rel_id)
         part = self._parts.get(key)
         if part is None:
+            wc, wx, lf = self.weights_for(key)
             part = PartitionBackend(
                 self.hdc_dim,
                 self.max_slots_per_rel,
                 rel_id=key,
-                omega_cont=self.omega_cont,
-                omega_ctx=self.omega_ctx,
-                lambda_fast=self.lambda_fast,
+                omega_cont=wc,
+                omega_ctx=wx,
+                lambda_fast=lf,
             )
             self._parts[key] = part
         return part

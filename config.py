@@ -1,6 +1,19 @@
-"""Global configuration and calibrated defaults for HDC-KV Adaptive Associative Intelligence (v5.1)."""
+"""Global configuration and calibrated defaults for HDC-KV Adaptive Associative Intelligence (v6)."""
 
 from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
+
+# RelationType integer keys (see src.relation_proposer.RelationType):
+# NEXT=0, LOCATED_IN=1, OWNS=2, CAUSES=3, CO_OCCURS=4, ATTR=5.
+# Values are (omega_cont, omega_ctx, lambda_fast).
+DEFAULT_RELATION_WEIGHTS: Dict[int, Tuple[float, float, float]] = {
+    0: (0.45, 0.55, 0.80),
+    1: (0.60, 0.40, 0.15),
+    2: (0.75, 0.25, 0.10),
+    3: (0.55, 0.45, 0.50),
+    4: (0.60, 0.40, 0.35),
+    5: (0.80, 0.20, 0.10),
+}
 
 
 @dataclass(frozen=True)
@@ -52,6 +65,19 @@ class MemoryConfig:
     omega_ctx: float = 0.35
     omega_w: float = 0.0
     softmax_beta: float = 12.0
+    # M5 relation-adaptive context weighting (D-1)
+    use_relation_weights: bool = True
+    relation_weights: Optional[Dict[int, Tuple[float, float, float]]] = None
+    # M5 BUG-1 flagged/effective reliability
+    rho_flag: float = 0.25
+    delta_flag: float = 0.15
+    flag_decay_multiplier: float = 0.5
+    # M5 D-2 delayed WM-to-LTM capture
+    enable_delayed_capture: bool = True
+    tau_dp: float = 0.20
+    capture_horizon: int = 6
+    capture_decay: float = 0.85
+    capture_eta: float = 1.0
     # Consolidation
     lambda_base: float = 0.70
     lambda_max: float = 0.99

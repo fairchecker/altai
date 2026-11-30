@@ -110,8 +110,12 @@ class ContextTracker:
         fast = bundle(np.stack(fast_terms, axis=0), np.asarray(fast_weights))
 
         slow_terms = list(self._contexts)
-        slow_weights = [self.alpha_slow ** (n - 1 - i) for i in range(n)]
-        if query_context is not None:
+        if query_context is None:
+            slow_weights = [self.alpha_slow ** (n - 1 - i) for i in range(n)]
+        else:
+            # Age stored history by one extra step so the query cue (weight 1.0)
+            # is the freshest term instead of tying with the latest stored cue.
+            slow_weights = [self.alpha_slow ** (n - i) for i in range(n)]
             slow_terms.append(np.asarray(query_context, dtype=np.int8).reshape(-1))
             slow_weights.append(1.0)
         slow = bundle(np.stack(slow_terms, axis=0), np.asarray(slow_weights))
