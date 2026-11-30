@@ -1,0 +1,17 @@
+{
+  "masked_twins": {
+    "resolver_accuracy": 1.0,
+    "perceptual_accuracy": 0.5,
+    "strict_id_accuracy": 0.0,
+    "no_evidence_fp_rate": 0.0,
+    "n_queries": 120.0
+  },
+  "surprise_context": {
+    "surprise_accuracy": 1.0,
+    "baseline_accuracy": 1.0,
+    "surprise_correct": 120,
+    "total_queries": 120,
+    "scene_cut_success_rate": 1.0,
+    "within_scene_slow_similarity": 1.0
+  }
+}
