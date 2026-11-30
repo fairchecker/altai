@@ -89,6 +89,34 @@ def test_reinforce_gate_updates() -> None:
     assert after >= before
 
 
+def test_shadow_logger_captures_m_minus_t_features() -> None:
+    cfg = MemoryConfig(hdc_dim=256)
+    store = EntityStore(embed_dim=16, seed=0)
+    items = [store.create_entity(f"i{i}", "item") for i in range(2)]
+    ctx = np.ones(16, dtype=np.float32)
+    logged = []
+    agent = Agent(cfg, embed_dim=16, seed=1, wm_capacity=4, shadow_logger=logged.append)
+    agent.start_episode(0)
+    o = Observation(
+        step_t=0,
+        episode_id=0,
+        event_group_id=0,
+        event_type="FACT",
+        subject_vec=items[0].latent_vec.copy(),
+        target_vec=items[1].latent_vec.copy(),
+        context_vec=ctx,
+        subject_id=items[0].entity_id,
+        target_id=items[1].entity_id,
+        rel_hint=RelationType.NEXT,
+        world_reward=1.0,
+    )
+    agent.process_observation(o, store)
+    assert len(logged) == 1
+    # existing (feature 3) must reflect M_-t, not the write just performed.
+    assert logged[0]["features"][3] == 0.0
+    assert logged[0]["features"][0] == 0.0
+
+
 def test_agent_respects_write_gate() -> None:
     cfg = MemoryConfig(hdc_dim=256)
     store = EntityStore(embed_dim=16, seed=0)

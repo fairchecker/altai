@@ -19,7 +19,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 from config import AbstentionConfig, MemoryConfig
-from src.context import ContextState
+from src.context import ContextState, direct_context_state
 from src.hdc_ops import SimHashProjection
 from src.index_backend import (
     INT64_MAX,
@@ -247,6 +247,7 @@ class QueryAnswer:
     hits: List[RetrievalHit] = field(default_factory=list)
     features: Optional[np.ndarray] = None
     support: int = 0
+    provenance: List[int] = field(default_factory=list)
 
 
 @dataclass
@@ -534,6 +535,17 @@ class KVMemory:
     def invalidate(self, handle: Handle, at_time: int = INT64_MAX) -> bool:
         return self.backend.invalidate(handle, at_time)
 
+    def flag_records(self, record_ids: Sequence[int], flagged: bool = True) -> int:
+        ids = {int(r) for r in record_ids}
+        count = 0
+        for handle in self.handles(only_active=True):
+            rec = self.read(handle)
+            if rec is not None and rec.record_id in ids:
+                part = self.backend.partition(handle.rel_id)
+                part.flagged[handle.slot] = flagged
+                count += 1
+        return count
+
     def flag(self, handles: Sequence[Handle], flagged: bool = True) -> int:
         """Flag records for factual examination without changing salience."""
         count = 0
@@ -575,7 +587,13 @@ class KVMemory:
         """
         samples: List[CalibrationSample] = []
         for q in queries:
-            ctx = getattr(q, "context_state", None) or context
+            ctx = getattr(q, "context_state", None)
+            if ctx is None:
+                q_ctx_vec = getattr(q, "context_vec", None)
+                if q_ctx_vec is not None:
+                    ctx = direct_context_state(self.projection.project_bits(q_ctx_vec))
+                else:
+                    ctx = context
             ans = self.query(q.rel_id, q.subject_id, q.subject_vec, ctx, at_time=at_time)
             if ans.features is None:
                 # No evidence: feature vector of an abstain-with-zero-evidence case.

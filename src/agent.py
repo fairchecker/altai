@@ -18,7 +18,7 @@ from src.context import ContextState, ContextTracker, direct_context_state
 from src.consolidation import Consolidator
 from src.eligibility import EligibilityTracker, Signature
 from src.hdc_ops import SimHashProjection, hamming_similarity, permute_bits
-from src.index_backend import Handle
+from src.index_backend import INT64_MAX, Handle
 from src.kv_memory import DecisionPolicy, KVMemory, QueryAnswer
 from src.relation_proposer import CandidateRelation, RelationProposer, RelationType
 from src.temporal_processor import ProgressSnapshot, TemporalProcessor
@@ -35,6 +35,7 @@ class WMRecord:
     slow: np.ndarray
     episode_id: int
     step_t: int
+    valid_until: int = INT64_MAX
 
 
 class WorkingMemory:
@@ -79,6 +80,17 @@ class WorkingMemory:
         if len(self._records) > self.capacity:
             del self._records[: len(self._records) - self.capacity]
 
+    def apply_state_transition(self, rel_id: int, subject_id: int, step: int) -> int:
+        """Supersede prior WM records for the same (rel, subject) at step."""
+        superseded = 0
+        for rec in self._records:
+            if rec.rel_id != int(rel_id) or rec.subject_id != int(subject_id):
+                continue
+            if rec.step_t < int(step) and rec.valid_until == INT64_MAX:
+                rec.valid_until = int(step)
+                superseded += 1
+        return superseded
+
     def query(
         self,
         rel_id: int,
@@ -86,6 +98,8 @@ class WorkingMemory:
         subject_vec: np.ndarray,
         context: ContextState,
         projection: SimHashProjection,
+        *,
+        at_time: Optional[int] = None,
     ) -> QueryAnswer:
         if int(subject_id) == -1:
             return QueryAnswer(-1, 0.0, 0.0, 0.0, True, "WM")
@@ -96,6 +110,9 @@ class WorkingMemory:
         for rec in self._records:
             if rec.rel_id != int(rel_id) or rec.subject_id != int(subject_id):
                 continue
+            if at_time is not None:
+                if rec.step_t > int(at_time) or int(at_time) >= rec.valid_until:
+                    continue
             c = float(hamming_similarity(rec.content_key, key, self.hdc_dim))
             f = float(hamming_similarity(rec.fast, fast, self.hdc_dim))
             s = float(hamming_similarity(rec.slow, slow, self.hdc_dim))
@@ -212,8 +229,10 @@ class Agent:
     def _predict(self, obs, state: ContextState) -> tuple:
         if obs.rel_hint is None or obs.target_id == -1:
             return -1, -1, None
+        prediction_time = int(obs.step_t)
         ltm_ans = self.ltm.query(
-            int(obs.rel_hint), int(obs.subject_id), obs.subject_vec, state
+            int(obs.rel_hint), int(obs.subject_id), obs.subject_vec, state,
+            at_time=prediction_time,
         )
         ltm_pred = -1 if ltm_ans.abstained else int(ltm_ans.value_id)
         wm_pred = -1
@@ -224,6 +243,7 @@ class Agent:
                 obs.subject_vec,
                 state,
                 self.projection,
+                at_time=prediction_time,
             )
             wm_pred = -1 if wm_ans.abstained else int(wm_ans.value_id)
         ltm_err = 0.0 if ltm_pred == obs.target_id else (0.5 if ltm_pred == -1 else 1.0)
@@ -266,13 +286,20 @@ class Agent:
             for cand in candidates:
                 if cand.subject_id == -1 or cand.value_id == -1:
                     continue
-                if self.gate is not None:
-                    feat = self._gate_features(cand, state)
-                    if not self.gate(feat):
-                        continue
+                # Features are computed against M_-t and reused for both the
+                # gate decision and the shadow log (never after the write).
+                feat = self._gate_features(cand, state) if (
+                    self.gate is not None or self.shadow_logger is not None
+                ) else None
+                if self.gate is not None and feat is not None and not self.gate(feat):
+                    continue
                 handle = self.ltm.write(cand, write_state)
                 self.wm.add(cand, write_state, self.projection)
                 written += 1
+                if cand.is_state_transition:
+                    self.wm.apply_state_transition(
+                        int(cand.rel_id), int(cand.subject_id), int(obs.step_t)
+                    )
                 if handle is not None and self.consolidator is not None and cand.is_state_transition:
                     self.consolidator.apply_state_transition(
                         int(cand.rel_id),
@@ -280,10 +307,10 @@ class Agent:
                         int(obs.step_t),
                         keep_handle=handle,
                     )
-                if self.shadow_logger is not None:
+                if self.shadow_logger is not None and feat is not None:
                     self.shadow_logger(
                         {
-                            "features": self._gate_features(cand, state),
+                            "features": feat,
                             "signature": (int(cand.rel_id), int(cand.subject_id), int(cand.value_id)),
                             "episode_id": int(obs.episode_id),
                             "step": int(obs.step_t),
@@ -324,11 +351,12 @@ class Agent:
         )
 
     # -- queries ----------------------------------------------------------
-    def answer_query(self, query) -> QueryAnswer:
+    def answer_query(self, query, *, at_time: Optional[int] = None) -> QueryAnswer:
         h_ctx = self.projection.project_bits(query.context_vec)
         state = self._fast_state(h_ctx)
         ltm_ans = self.ltm.query(
-            int(query.rel_id), int(query.subject_id), query.subject_vec, state
+            int(query.rel_id), int(query.subject_id), query.subject_vec, state,
+            at_time=at_time,
         )
         if not self.use_wm:
             return ltm_ans
@@ -338,6 +366,7 @@ class Agent:
             query.subject_vec,
             state,
             self.projection,
+            at_time=at_time,
         )
         if wm_ans.abstained:
             chosen = ltm_ans
@@ -353,13 +382,19 @@ class Agent:
 
     def query_feedback(self, answer: QueryAnswer, reward: float) -> None:
         """A -1 answer flags contributing records; no pragmatic salience update."""
-        if reward < 0.0 and answer.source == "LTM":
-            handles = [
-                Handle(rel_id=h.rel_id, slot=h.slot, generation=h.generation)
-                for h in answer.hits
-            ]
-            self.ltm.flag(handles)
-            self.eligibility.apply_query_feedback([h.record_id for h in answer.hits], reward)
+        if reward < 0.0:
+            if answer.source == "LTM":
+                handles = [
+                    Handle(rel_id=h.rel_id, slot=h.slot, generation=h.generation)
+                    for h in answer.hits
+                ]
+                self.ltm.flag(handles)
+                ids = [h.record_id for h in answer.hits]
+                self.eligibility.apply_query_feedback(ids, reward)
+            elif answer.source == "SEMANTIC":
+                ids = list(answer.provenance)
+                self.ltm.flag_records(ids)
+                self.eligibility.apply_query_feedback(ids, reward)
 
     def progress(self) -> ProgressSnapshot:
         return self.processor.snapshot()

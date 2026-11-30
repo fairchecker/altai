@@ -701,7 +701,7 @@ def bench_c_fast(seeds: Sequence[int]) -> Dict[str, float]:
             )
 
         agent = Agent(MemoryConfig(hdc_dim=512), embed_dim=32, seed=seed + 2, wm_capacity=16)
-        pairs = [((2, 3, 4), 1), ((5, 4, 2), 3), ((1, 2, 5), 4)]
+        pairs = [((2, 3, 4), 1), ((2, 4, 3), 3), ((3, 2, 4), 4)]
         for ep, (prefix, val) in enumerate(pairs):
             agent.start_episode(ep)
             seq = list(prefix) + [0]

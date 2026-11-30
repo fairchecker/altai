@@ -14,7 +14,7 @@ from src.kv_memory import (
     risk_coverage_curve,
 )
 from src.relation_proposer import CandidateRelation, RelationProposer, RelationType
-from src.world_sim import WorldSimEnv
+from src.world_sim import QuerySpec, WorldSimEnv
 
 
 def _candidate(
@@ -202,6 +202,36 @@ def test_calibrated_policy_and_risk_coverage() -> None:
     curve = risk_coverage_curve(probs, y)
     assert curve[-1][0] == 1.0
     assert curve[-1][1] > curve[0][1]  # risk rises as coverage rises
+
+
+def test_search_top_k_zero_returns_no_hits() -> None:
+    mem = KVMemory(MemoryConfig(hdc_dim=512), embed_dim=16, seed=0, max_slots_per_rel=50)
+    svec = random_unit_vectors(1, 16, seed=1)[0]
+    vvec = random_unit_vectors(1, 16, seed=2)[0]
+    ctx = direct_context_state(mem.projection.project_bits(np.ones(16, dtype=np.float32)))
+    mem.write(_candidate(RelationType.ATTR, 1, 1, svec, vvec), ctx)
+    part = mem.backend.partition(int(RelationType.ATTR))
+    key = mem.projection.project(svec)
+    assert part.search(key, ctx.fast_packed(), ctx.slow_packed(), top_k=0) == []
+
+
+def test_calibration_samples_use_query_context() -> None:
+    mem = KVMemory(MemoryConfig(hdc_dim=256), embed_dim=32, seed=40, max_slots_per_rel=100)
+    svec = random_unit_vectors(1, 32, seed=41)[0]
+    vvec = random_unit_vectors(1, 32, seed=42)[0]
+    cvec = random_unit_vectors(1, 32, seed=43)[0]
+    ctx = direct_context_state(mem.projection.project_bits(cvec))
+    mem.write(_candidate(RelationType.LOCATED_IN, 1, 2, svec, vvec), ctx)
+    q = QuerySpec(
+        rel_id=RelationType.LOCATED_IN,
+        subject_id=1,
+        subject_vec=svec,
+        context_vec=cvec,
+        expected_value_id=2,
+    )
+    samples = mem.calibration_samples_for_queries([q])
+    assert samples[0].features[0] > 0.5
+    assert samples[0].correct == 1
 
 
 def test_calibrated_multihop() -> None:

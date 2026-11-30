@@ -357,9 +357,9 @@
     ]
   },
   "c_fast_ablation": {
-    "full_fast_accuracy": 0.7,
+    "full_fast_accuracy": 0.13333333333333333,
     "slow_only_accuracy": 0.0,
-    "delta_pts": 70.0,
+    "delta_pts": 13.333333333333334,
     "n_queries": 30.0,
     "extra_bytes_per_slot": 512.0
   }
