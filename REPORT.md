@@ -1,8 +1,8 @@
-# HDC-KV Adaptive Associative Intelligence — M0–M4 Report
+# HDC-KV Adaptive Associative Intelligence — M0–M6 Report
 
 Repository: `/home/bob/Documents/Code/altai`  
-Specification: `hdc_kv_adaptive_associative_intelligence_spec_v5_1.md` (v5.1)  
-Status: **M0–M4 implemented; 51 pytest tests pass; all experiments are reproducible with the commands in “Run and artifacts”.**
+Specifications: `hdc_kv_adaptive_associative_intelligence_spec_v5_1.md` (v5.1) and `hdc_kv_adaptive_associative_intelligence_spec_v6.md` (v6)  
+Status: **M0–M6 implemented; 79 pytest tests pass; all experiments are reproducible with the commands in “Run and artifacts”.**
 
 ---
 
@@ -14,9 +14,11 @@ Status: **M0–M4 implemented; 51 pytest tests pass; all experiments are reprodu
 | **M1** | Complete | KVMemory 2×2 pass rate **1.00** in every quadrant; SimHash angular MAE **0.0125**; arena **2118 B/slot** ≤ 2208; generational safety all checks true |
 | **M2** | Complete | True-cause ΔP **0.810** vs distractor **0.018**; random-seen WM echo error **0.105** vs LTM **0.484**; random-unseen WM **0.659**; WorldSim queries **12/12** |
 | **M3** | Complete | Repeated `sleep(1)` is bit-identical; a rare record survives 20 epochs while a common one is pruned; graduation adds **+70 pp** unseen-context recall with exception recall **1.00**; fact revocation works |
-| **M4** | Complete | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP stays; REINFORCE F1 **0.021**, Δ vs ShadowMLP CI **[-0.633, -0.455]** → removed from the architecture |
+| **M4** | Complete | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP stays on the synthetic gate benchmark; REINFORCE F1 **0.021**, Δ vs ShadowMLP CI **[-0.633, -0.455]** → removed from the architecture |
+| **M5** | Complete | Six integration bugs fixed; c_fast order accuracy **1.000** vs 0.000; unified campaign: hazard **1.00**, distractor rejection **1.00**, transitions **200/200**, contradiction queries **97/100**, unseen recall **+67 pp**, exception degradation **0 pp**. Live ShadowMLP ties Heuristic and loses to Random → **removed from the working path** |
+| **M6** | Complete | Masked look-alike resolution **1.00** vs perceptual **0.50** and strict-ID **0.00**, no-evidence FP **0.00**; surprise-gated context **1.00** (120/120), scene-cut reset **1.00**, within-scene slow similarity **1.00** |
 
-Main negative result: the falsification criterion **“Factored Content + Context Keys beats TripleBound by ≥15 pp at 200 contexts/key or 45% context flips” is not supported** by the implemented benchmarks (see §4.4, §4.8 and §8). The mechanism is retained because of identity gating (quadrant B: 100% vs 0% for every baseline), but there is no evidence for a 200-context advantage.
+Main negative results: the old v5 200-context criterion is not supported as originally stated, but the v6 exact bit-flip benchmark **does** show a large factored advantage when each key has one context (85.6–94.0 pp at 45% context flips) and a small/negative advantage when one key has 20 contexts (see §12.4). The M5 live gate test also failed its removal criterion: ShadowMLP ties Heuristic and loses to RateMatchedRandom, so **ShadowMLP is removed from the working path** and HeuristicGate remains the supported gate.
 
 ---
 
@@ -59,10 +61,12 @@ src/
   eligibility.py           # M2: trial-scoped Delta-P, pragmatic/epistemic split
   agent.py                 # M2: online loop, WM, query feedback, gate hook
   consolidation.py         # M3: epochs, decay, contradictions, graduation
-  plasticity_gate.py       # M4: Heuristic, RateMatchedRandom, ShadowMLP, REINFORCE
-tests/                     # 51 tests
-experiments/run_m0..m4.py  # reproducible experiments
-reports/m0..m4_results.json# raw measured results
+  plasticity_gate.py       # M4/M5: Heuristic, RateMatchedRandom, ShadowMLP, REINFORCE
+  entity_resolver.py       # M6: associative masked-ID resolution
+  surprise_context.py      # M6: surprise-gated c_slow
+tests/                     # 79 tests
+experiments/run_m0..m6.py  # reproducible experiments
+reports/m0..m6_results.json# raw measured results
 pytest.ini
 requirements.txt
 REPORT.md                  # this file
@@ -78,10 +82,12 @@ main
 ├── milestone-1  tag m1
 ├── milestone-2  tag m2
 ├── milestone-3  tag m3
-└── milestone-4  tag m4
+├── milestone-4  tag m4
+├── milestone-5  tag m5
+└── milestone-6  tag m6
 ```
 
-Each milestone was merged into `main` with `--no-ff`; history retains separate M1–M4 commits and a separate commit with the expanded M1 experiments. The final report/audit work is also on `main`, tagged `final`.
+Each milestone was merged into `main` with `--no-ff`; history retains separate M1–M6 commits and a separate commit with the expanded M1 experiments. The final report/audit work is also on `main`, tagged `final`.
 
 ---
 
@@ -428,8 +434,8 @@ Paired bootstrap (F1):
 
 | Mechanism | Criterion | What was measured | Decision |
 |---|---|---|---|
-| Factored content+context keys | ≥15 pp over TripleBound at 45% flips or 200 ctx/key | 45% flips: tie (pass 1.00 for all); 200 ctx: tie at σ=0; at σ=0.05 TB is **better** (0.996 vs 0.925) | **Not supported.** Retained for identity gating; no advantage claim |
-| Separate c_fast + c_slow | c_fast gives <2% on order-sensitive queries at +512 B | +13.3 pp (0.133 vs 0.000) on multiset permutations | **Keep** (2% threshold not reached) |
+| Factored content+context keys | ≥15 pp over TripleBound at 45% flips or 200 ctx/key | v5 random-context sweep: tie; v6 exact bit-flips: +85.6/+94.0 pp at M=1, but not at M=20 (see §12.4) | **Partially supported**: keep, with explicit M=20 limitation |
+| Separate c_fast + c_slow | c_fast gives <2% on order-sensitive queries at +512 B | M1 v5: +13.3 pp (0.133 vs 0.000); corrected M5 cyclic benchmark: **+100 pp (1.000 vs 0.000)** | **Keep** |
 | Strength prior ω_w>0 | Does not hurt Precision@k without F1 gain | Not implemented as a separate mechanism; `omega_w` is reserved | **Not tested** |
 | ΔP contingency filter | ≥20 pp rejection over eligibility decay + ψ_rel | True ΔP 0.810 vs distractor 0.018; the decay baseline is not implemented | **Partial**: filter works; baseline comparison missing |
 | Epistemic learning progress | Rejects WM-memorized random continuations | 4-regime trap: WM echo 0.105, unseen 0.659, held-out Δ −0.023 | **Qualitatively supported**; pragmatic-only baseline not implemented |
@@ -449,7 +455,7 @@ The two “not tested” rows are explicitly open, not hidden failures: no basel
 | 2 | Frozen online perception | Satisfied | `SimHashProjection` has no gradients; the M4 MLP trains only on gate features and does not touch the encoder |
 | 3 | Calibrated HDC geometry | Satisfied with a caveat | MAE 0.0125, balance RMS 0.0157; cross-bit corr 0.047 is unavoidable at d=128, D=4096; tie-break from hash(sorted inputs, weights) |
 | 4 | Relation-partitioned content key (Option A) | Satisfied | `content_key = h_subject`; partitions by `rel_id`; no separate relation binding inside content |
-| 5 | Separate fast/slow contexts | Satisfied with a deviation | Stored and scored separately; c_fast ablation +13.3 pp on multiset permutations; the agent's c_slow is an explicit situational code, not a recency mixture (see §4.8) |
+| 5 | Separate fast/slow contexts | Satisfied | Stored and scored separately; M1 v5 +13.3 pp, corrected M5 cyclic benchmark **1.000 vs 0.000**; the agent supports surprise-gated c_slow in M6 |
 | 6 | No stage-1 truncation | Satisfied | `_score_key` calls `search(top_k=None)`; a 500-slot test scores all 500 |
 | 7 | Separate LTM/WM/joint | Satisfied | `TemporalProcessor` plus source provenance; four-regime matrix |
 | 8 | Utility / validation / valence are separated | Satisfied | `world_reward` → salience + signed valence; query feedback only sets `flagged`, ΔP/salience are unchanged; test |
@@ -467,22 +473,142 @@ The two “not tested” rows are explicitly open, not hidden failures: no basel
 5. **The M4 MLP is tested on a synthetic gate benchmark.** The next step is an end-to-end WorldSim run with real `M_-t` features and attribution labels from retrieval outcomes.
 6. **Consolidation is not incremental.** For 120k slots it needs incremental graduation/revocation instead of full recomputation.
 7. **The memory budget covers only the KV arena.** EntityStore, WM, free lists, Python objects and reverse-link maps are not included in 2118 B/slot.
-8. **The hazard/action reward stream is not integrated with Agent.** M0 generates a hazard episode with `world_reward=-1`, but M2 eligibility is verified on synthetic groups; an end-to-end Agent run on hazard rewards has not been done.
+8. **The hazard/action reward stream is now integrated in M5**, but the live gate comparison is negative: ShadowMLP ties Heuristic and loses to RateMatchedRandom; MLP is removed from the working path.
+9. **BENCH-1 is conditional.** The factored advantage is large at M=1 context/key but does not reach the ≥15 pp criterion at M=20; the v5 200-context row is not fully resolved.
+10. **The "true-capacity matched" gate mode is a cap, not an exact budget.** The cap at the pilot true-label count is far above actual gate write rates, so it is only an upper-bound ablation; exact matched-budget evaluation remains open.
+11. **Entity resolution uses location/co-occurrence evidence only.** Semantic fallback is not used inside the resolver; masked entities with no LTM evidence correctly abstain.
+12. **Surprise-gated queries use a query-cue preview.** This is not the old direct `context_vec` bypass, but it still relies on the explicit cue to evaluate scene-specific queries.
 
 ---
 
-## 11. Run and artifacts
+## 12. Milestone 5 (v6) — integration repair and unified Stage A
+
+### 12.1 Mandatory bug repairs
+
+| Bug | Repair | Evidence |
+|---|---|---|
+| BUG-1 | Effective hit reliability `r_eff = r·ρ_flag` for flagged hits; score penalty `δ_flag`; flagged records lose τ_prot immunity and decay with `0.5·factor` | `test_bug1_flag_penalty_and_effective_reliability`; flagging flips retrieval to the unflagged competitor and sleeping lowers the flagged record's reliability |
+| BUG-2 | Candidates are written with the pre-observation `state.fast`; `tracker.observe` runs after candidate writes | `test_bug2_written_fast_context_is_pre_observation`; c_fast benchmark **1.000** vs slow-only **0.000** |
+| BUG-3 | WM always receives rejected candidates; shadow logs all candidates with `admitted`; eligibility records neutral **and** negative-salient groups; online contradictions run before LTM writes; semantic fallback is reachable with `use_wm=False` | `test_bug3_*` (WM/shadow, eligibility, contradictions, semantic fallback) |
+| BUG-4 | Threshold search optimizes expected per-query reward over all samples, not conditional precision; ties by coverage then τ_p | `test_bug4_expected_reward_thresholds_not_degenerate`; τ_p < 0.95 |
+| BUG-5 | `refresh()` clears facts when no watermark exists, otherwise recomputes only the committed watermark | `test_bug5_refresh_without_watermark_does_not_graduate_future_episodes` |
+| BUG-6 | Multihop tracks visited IDs, terminates with `cycle=True`; slow history is aged one extra step so a query cue is uniquely freshest | `test_bug6_query_context_is_fresher_and_multihop_cycle_abstains` |
+
+### 12.2 D-1 relation-adaptive weights and D-2 capture
+
+Relation weights (`MemoryConfig.use_relation_weights=True`) are applied in `PartitionBackend` and `WorkingMemory`:
+
+| Relation | ω_cont | ω_ctx | λ_fast |
+|---|---:|---:|---:|
+| NEXT | 0.45 | 0.55 | 0.80 |
+| LOCATED_IN | 0.60 | 0.40 | 0.15 |
+| CAUSES | 0.55 | 0.45 | 0.50 |
+| OWNS | 0.75 | 0.25 | 0.10 |
+| CO_OCCURS | 0.60 | 0.40 | 0.35 |
+| ATTR | 0.80 | 0.20 | 0.10 |
+
+Uniform-weight ablation is available with `use_relation_weights=False`. On the M1/M5 order-sensitive benchmark (cyclic permutations of one multiset), full `c_fast` accuracy is **1.000** vs **0.000** for slow-only, far above the required 0.70.
+
+D-2 delayed capture is exercised by the live gates: under Heuristic, ShadowMLP and Random gates the campaign records **39.0 / 49.5 / 65.4** delayed WM-to-LTM captures per run respectively. When no gate rejects candidates, all traces are committed directly and the counter is 0 by construction.
+
+### 12.3 Unified multi-episode campaign (10 seeds, 10 episodes)
+
+| Metric | Mean |
+|---|---:|
+| Mean query reward | **0.873** |
+| Eligibility groups | **490** |
+| Delayed captures (no gate) | 0.0 (all candidates committed directly) |
+| Contradictions resolved online | **247.0** |
+| MOVE transitions applied | **40.0** |
+| Hazard causal recall | **1.00** |
+| Distractor rejection | **1.00** |
+| DEFAULT / EXCEPTION recall | **1.00 / 1.00** |
+| TRANSITION recall | **200/200** |
+| CONTRADICTION query recall | **97/100** |
+| UNSEEN recall (episodic only) | 9.5/60 |
+| UNSEEN recall (with semantic fallback) | **497/600** |
+| Unseen recall gain | **+67 pp** |
+| Exception degradation | **0 pp** |
+
+The campaign queries are answered at the end of their own episode, before later episodes can supersede temporal state. No false contradiction was generated by a MOVE transition: transitions are routed to `apply_state_transition`, and online contradiction checks skip transition candidates by design.
+
+### 12.4 BENCH-1: exact packed-bit drift
+
+Queries corrupt 15% of object bits; context bits are flipped at `p_flip`. At `p_flip = 0.45`:
+
+| Config | KV accuracy | TB accuracy | KV reward | TB reward |
+|---|---:|---:|---:|---:|
+| N=1000, M=1 | **1.000** | 0.144 | **1.000** | 0.144 |
+| N=1000, M=20 | 0.007 | 0.025 | 0.007 | −0.099 |
+| N=10000, M=1 | **1.000** | 0.060 | **1.000** | 0.060 |
+| N=10000, M=20 | 0.000 | 0.000 | 0.000 | −0.060 |
+
+The factored advantage over packed TripleBound is **85.6 pp** (N=1000) and **94.0 pp** (N=10000) with one context per key. With 20 contexts per key, the context signal is destroyed at 45% flips and both methods abstain/fail; KV still has zero wrong answers and a better reward than TripleBound, but the **≥15 pp accuracy** criterion is **not met at M=20**. The v5 "200 contexts" row is therefore only partially resolved: the new true bit-flip benchmark supports the mechanism for M=1, not for M=20.
+
+### 12.5 BENCH-2: live gates on the real campaign
+
+Ten seeds, five episodes per campaign run, pilot shadow buffer trained on real agent features:
+
+| Gate | Reward | Writes | Hazard | Unseen gain | Delayed captures |
+|---|---:|---:|---:|---:|---:|
+| Heuristic | 25.9 | 69.0 | 1.00 | 3.33 | 39.0 |
+| ShadowMLP | 25.9 | 74.0 | 1.00 | 3.33 | 49.5 |
+| RateMatchedRandom | **32.1** | 96.0 | 1.00 | 1.33 | 65.4 |
+
+Soft write-cost `U = Reward − κ·Writes` at κ=0.05: Heuristic **22.45**, ShadowMLP **22.20**, Random **27.30**. ShadowMLP does **not** beat Heuristic or Random. The "true-capacity" mode is implemented as a cap at the pilot true-label count (`k_true=1650`); because this cap is above the gates' actual write rates it is not an exact matched budget, and it also does not change the verdict (MLP 25.9 vs Heuristic 25.9).
+
+**Decision (spec §5): remove ShadowMLP from the working path and keep HeuristicGate.** REINFORCE remains excluded. The live campaign is the authoritative falsification test; the synthetic M4 win is not sufficient.
+
+---
+
+## 13. Milestone 6 (Stage A.5) — masked resolution and surprise segmentation
+
+### 13.1 D-4 associative entity resolution
+
+Masked queries sit at the midpoint between look-alike twins, so perceptual top-1 is ambiguous; contextual location evidence breaks the tie. Ten seeds, 120 masked queries:
+
+| Strategy | Accuracy / rate |
+|---|---:|
+| AssociativeEntityResolver | **1.00** |
+| Perceptual-only top-1 | 0.50 |
+| Stage A strict-ID abstention | 0.00 |
+| No-evidence false-positive rate | **0.00** |
+
+The resolver's safety gate requires posterior > τ_id, associative score > τ_assoc_min and associative margin > τ_assoc_margin; pure perceptual similarity never resolves. Tests cover correct Twin A/B, wrong/absent evidence, empty candidates, determinism and candidate diagnostics.
+
+### 13.2 D-5 surprise-gated c_slow
+
+Ten seeds on the contextual default/exception episode, Agent with `use_surprise_gated_context=True` and no direct `context_vec` write bypass:
+
+| Metric | Value |
+|---|---:|
+| Contextual query accuracy | **1.00** (120/120) |
+| Explicit-context baseline | 1.00 |
+| Scene-cut success | **1.00** |
+| Within-scene slow similarity | **1.00** |
+
+Direct tracker probes confirm that within-scene 10–20% cue drift keeps slow similarity ≥0.55, a sharp scene cut resets within one step to ≥0.85, and a `query_context` preview does not mutate the permanent accumulator. Exact-zero ties use a hash of `(episode_id, step)`.
+
+### 13.3 Agent wiring and tests
+
+`Agent(enable_associative_resolution=True, use_surprise_gated_context=True)` are explicit A/B flags. Masked observation resolution and surprise-context query answering are covered by `tests/test_stage_a5.py`; module tests are in `tests/test_entity_resolver.py` and `tests/test_surprise_context.py`. Total suite: **79 passed**.
+
+---
+
+## 14. Run and artifacts
 
 ```bash
 cd /home/bob/Documents/Code/altai
 /root/.venv-wsp/bin/python -m pytest -q
-# 51 passed
+# 79 passed
 
 /root/.venv-wsp/bin/python -m experiments.run_m0
 /root/.venv-wsp/bin/python -m experiments.run_m1
 /root/.venv-wsp/bin/python -m experiments.run_m2
 /root/.venv-wsp/bin/python -m experiments.run_m3
 /root/.venv-wsp/bin/python -m experiments.run_m4
+/root/.venv-wsp/bin/python -m experiments.run_m5
+/root/.venv-wsp/bin/python -m experiments.run_m6
 ```
 
 Artifacts:
@@ -494,5 +620,7 @@ Artifacts:
 | `reports/m2_results.json` | four-regime matrix, ΔP, WorldSim queries |
 | `reports/m3_results.json` | epochs, rare survival, contradictions, graduation |
 | `reports/m4_results.json` | per-gate metrics, paired bootstrap CIs |
+| `reports/m5_results.json` | M5 bug integration, c_fast, bit-flip drift, unified campaign, live gates |
+| `reports/m6_results.json` | masked-twins resolution, surprise-context metrics |
 
-Verification after the last code change: `pytest -q` → **51 passed** (~29 s). All table numbers come from the JSON artifacts; two pilot observations (6/12 for the c_slow mode and capacity-32 WM) are explicitly marked as not present in the artifacts.
+Verification after the last code change: `pytest -q` → **79 passed** (~28 s). All table numbers come from the JSON artifacts; two pilot observations (6/12 for the c_slow mode and capacity-32 WM) are explicitly marked as not present in the artifacts.
