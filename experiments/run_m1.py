@@ -667,6 +667,70 @@ def bench_ambiguous_abstention(seeds: Sequence[int], hdc_dim: int = 256) -> Dict
     }
 
 
+
+# ---------------------------------------------------------------------------
+# 9. c_fast ablation: order-sensitive queries with and without the fast channel
+# ---------------------------------------------------------------------------
+def bench_c_fast(seeds: Sequence[int]) -> Dict[str, float]:
+    from src.agent import Agent
+    from src.entity_store import EntityStore
+    from src.context import ContextState
+    from src.relation_proposer import RelationType as RT
+    from src.world_sim import Observation as Obs
+
+    full_correct = slow_correct = total = 0
+    for seed in seeds:
+        store = EntityStore(embed_dim=32, seed=seed)
+        items = [store.create_entity(f"i{i}", "item") for i in range(6)]
+        ctx = np.random.default_rng(seed + 1).standard_normal(32).astype(np.float32)
+        ctx /= np.linalg.norm(ctx)
+
+        def obs(ep, t, s_idx, tgt_idx):
+            return Obs(
+                t,
+                ep,
+                t,
+                "FACT",
+                items[s_idx].latent_vec.copy(),
+                items[tgt_idx].latent_vec.copy(),
+                ctx,
+                items[s_idx].entity_id,
+                items[tgt_idx].entity_id,
+                RT.NEXT,
+                1.0,
+            )
+
+        agent = Agent(MemoryConfig(hdc_dim=512), embed_dim=32, seed=seed + 2, wm_capacity=16)
+        pairs = [((2, 3, 4), 1), ((5, 4, 2), 3), ((1, 2, 5), 4)]
+        for ep, (prefix, val) in enumerate(pairs):
+            agent.start_episode(ep)
+            seq = list(prefix) + [0]
+            for t in range(len(seq) - 1):
+                agent.process_observation(obs(ep, t, seq[t], seq[t + 1]), store, learn=True)
+            agent.process_observation(obs(ep, len(seq) - 1, 0, val), store, learn=True)
+
+        for ep, (prefix, val) in enumerate(pairs):
+            agent.start_episode(100 + ep)
+            seq = list(prefix) + [0]
+            for t in range(len(seq) - 1):
+                agent.process_observation(obs(100 + ep, t, seq[t], seq[t + 1]), store, learn=False)
+            agent.process_observation(obs(100 + ep, len(seq) - 1, 0, val), store, learn=False)
+            state = agent._fast_state(agent.projection.project_bits(ctx))
+            a = agent.ltm.query(RT.NEXT, items[0].entity_id, items[0].latent_vec, state)
+            full_correct += int((not a.abstained) and a.value_id == items[val].entity_id)
+            slow_state = ContextState(fast=np.zeros_like(state.fast), slow=state.slow)
+            b = agent.ltm.query(RT.NEXT, items[0].entity_id, items[0].latent_vec, slow_state)
+            slow_correct += int((not b.abstained) and b.value_id == items[val].entity_id)
+            total += 1
+    return {
+        "full_fast_accuracy": full_correct / max(1, total),
+        "slow_only_accuracy": slow_correct / max(1, total),
+        "delta_pts": 100.0 * (full_correct - slow_correct) / max(1, total),
+        "n_queries": float(total),
+        "extra_bytes_per_slot": 512.0,
+    }
+
+
 def main() -> None:
     out = {
         "simhash": simhash_report(),
@@ -678,6 +742,7 @@ def main() -> None:
         "arena": bench_arena(),
         "200_contexts_noise": bench_200_contexts_noisy(),
         "ambiguous_abstention": bench_ambiguous_abstention(seeds=[42, 43, 44, 45, 46]),
+        "c_fast_ablation": bench_c_fast(seeds=list(range(10))),
     }
     REPORTS.mkdir(exist_ok=True)
     (REPORTS / "m1_results.json").write_text(json.dumps(out, indent=2, default=float))
