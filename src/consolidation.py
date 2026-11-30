@@ -20,6 +20,7 @@ import numpy as np
 from src.hdc_ops import hamming_similarity
 from src.index_backend import INT64_MAX, Handle, SlotRecord
 from src.kv_memory import KVMemory, QueryAnswer
+from src.relation_proposer import MULTI_VALUED_RELATIONS
 
 FactKey = Tuple[int, int, int]  # rel_id, subject_id, value_id
 
@@ -95,16 +96,28 @@ class Consolidator:
         self.last_consolidated_episode_id: int = -1
         self.last_decay_epoch: int = -1
         self.facts: Dict[FactKey, SemanticFact] = {}
+        self._revoked_record_ids: Set[int] = set()
 
     # ------------------------------------------------------------------
     # Iteration helpers
     # ------------------------------------------------------------------
-    def _active_records(self, max_episode: Optional[int] = None):
+    def _active_records(
+        self,
+        max_episode: Optional[int] = None,
+        *,
+        include_superseded: bool = False,
+    ):
         for handle in self.memory.handles(only_active=True):
             rec = self.memory.read(handle)
             if rec is None:
                 continue
             if max_episode is not None and rec.episode_id > max_episode:
+                continue
+            # State transitions mark the old record valid_until=step.  Such a
+            # record is historical, not a candidate for a current semantic fact.
+            if not include_superseded and rec.valid_until != INT64_MAX:
+                continue
+            if int(rec.record_id) in self._revoked_record_ids:
                 continue
             yield handle, rec
 
@@ -176,8 +189,12 @@ class Consolidator:
                 pruned += 1
         self.last_decay_epoch = int(epoch)
         graduated = revoked = 0
-        if up_to_episode is not None:
-            rep = self.consolidate(int(up_to_episode), epoch=int(epoch))
+        target = self.last_consolidated_episode_id if up_to_episode is None else int(up_to_episode)
+        if target >= 0:
+            # Refresh/graduate with the already-known episode watermark; this
+            # keeps facts consistent with the post-decay arena and honors the
+            # "advancing epoch graduates qualifying groups" contract.
+            rep = self.consolidate(target, epoch=int(epoch))
             graduated = rep.graduated
             revoked = rep.revoked
         return SleepReport(
@@ -280,7 +297,12 @@ class Consolidator:
     # Revocation by record provenance
     # ------------------------------------------------------------------
     def revoke_record(self, record_id: int) -> int:
-        """Remove a record_id from every fact; drop facts that lose support."""
+        """Retire a record_id from semantic support even while the slot is active.
+
+        The id is kept in an exclusion set so a later refresh cannot silently
+        re-add it from the still-active arena slot.
+        """
+        self._revoked_record_ids.add(int(record_id))
         removed = 0
         for key in list(self.facts.keys()):
             fact = self.facts[key]
@@ -305,6 +327,10 @@ class Consolidator:
         valid_until: int,
     ) -> List[Contradiction]:
         if subject_id < 0 or value_id < 0:
+            return []
+        # Contradiction is defined only for single-valued relations; CO_OCCURS
+        # and other multi-valued relations may legitimately hold several values.
+        if int(rel_id) in {int(r) for r in MULTI_VALUED_RELATIONS}:
             return []
         out: List[Contradiction] = []
         part = self.memory.backend.partition(int(rel_id))
@@ -339,10 +365,16 @@ class Consolidator:
             )
         return out
 
-    def resolve_contradiction(self, contradictions: Sequence[Contradiction]) -> int:
-        """Invalidate lower-reliability contradicting records; retain provenance revoke."""
+    def resolve_contradiction(
+        self,
+        contradictions: Sequence[Contradiction],
+        new_reliability: float = 1.0,
+    ) -> int:
+        """Invalidate contradicting records no more reliable than the new write."""
         invalidated = 0
         for c in contradictions:
+            if c.old_reliability > float(new_reliability):
+                continue
             if self.memory.invalidate(c.old_handle):
                 invalidated += 1
                 self.revoke_record(c.old_record_id)
@@ -417,4 +449,5 @@ class Consolidator:
                 dtype=np.float64,
             ),
             support=support_episodes,
+            provenance=sorted(int(r) for r in top.record_ids),
         )

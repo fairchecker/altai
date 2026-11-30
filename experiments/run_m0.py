@@ -37,25 +37,17 @@ def run(seeds: list[int]) -> dict:
     for seed in seeds:
         cfg = SimConfig(seed=seed)
         env = WorldSimEnv(cfg)
-        obs, queries = env.generate_2x2_benchmark(episode_id=0)
-        ctx_obs, ctx_queries = env.generate_contextual_episode(episode_id=1, num_distractors=15)
-        haz_obs, haz_queries = env.generate_hazard_episode(episode_id=2, num_events=8)
-        for name, mem in _make_memories(cfg).items():
-            for o in obs:
-                mem.ingest(o)
-            results["2x2"].setdefault(name, []).append(evaluate_queries(mem, queries, cfg))
-
-            for o in ctx_obs:
-                mem.ingest(o)
-            results["contextual"].setdefault(name, []).append(
-                evaluate_queries(mem, ctx_queries, cfg)
-            )
-
-            for o in haz_obs:
-                mem.ingest(o)
-            results["hazard"].setdefault(name, []).append(
-                evaluate_queries(mem, haz_queries, cfg)
-            )
+        suites = {
+            "2x2": env.generate_2x2_benchmark(episode_id=0),
+            "contextual": env.generate_contextual_episode(episode_id=1, num_distractors=15),
+            "hazard": env.generate_hazard_episode(episode_id=2, num_events=8),
+        }
+        for suite, (observations, queries) in suites.items():
+            # Fresh memory per suite: no cross-suite contamination.
+            for name, mem in _make_memories(cfg).items():
+                for o in observations:
+                    mem.ingest(o)
+                results[suite].setdefault(name, []).append(evaluate_queries(mem, queries, cfg))
     return results
 
 
@@ -73,28 +65,32 @@ def main() -> None:
     REPORT_DIR.mkdir(exist_ok=True)
     (REPORT_DIR / "m0_results.json").write_text(json.dumps(raw, indent=2))
 
-    print("| Suite | Memory | Mean reward | Accuracy | Wrong | Abstain | A | B | C | D |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| Suite | Memory | Mean reward | Accuracy | Wrong | Abstain |")
+    print("| --- | --- | --- | --- | --- | --- |")
     for suite, by_mem in raw.items():
         for name, rows in by_mem.items():
             m = _avg(rows)
-            quads = " | ".join(
-                f"{m.get(f'quad_{q}_pass_rate', 0):.2f}" for q in ("A", "B", "C", "D")
-            )
             print(
                 f"| {suite} | {name} | {m['mean_reward']:.3f} | {m['accuracy']:.3f} | "
-                f"{m['wrong_rate']:.3f} | {m['abstention_rate']:.3f} | {quads} |"
+                f"{m['wrong_rate']:.3f} | {m['abstention_rate']:.3f} |"
             )
 
-    print()
-    print("| Suite | Memory | DEFAULT pass | EXCEPTION pass |")
-    print("| --- | --- | --- | --- |")
-    for name, rows in raw["contextual"].items():
-        m = _avg(rows)
-        print(
-            f"| contextual | {name} | {m.get('quad_DEFAULT_pass_rate', 0):.2f} | "
-            f"{m.get('quad_EXCEPTION_pass_rate', 0):.2f} |"
+    for suite in ("2x2", "contextual", "hazard"):
+        quad_keys = sorted(
+            {k for rows in raw[suite].values() for k in rows[0] if k.startswith("quad_")}
         )
+        if not quad_keys:
+            continue
+        print()
+        print("| Suite | Memory | " + " | ".join(q.replace("quad_", "").replace("_pass_rate", "") for q in quad_keys) + " |")
+        print("| --- | --- | " + " | ".join("---" for _ in quad_keys) + " |")
+        for name, rows in raw[suite].items():
+            m = _avg(rows)
+            print(
+                f"| {suite} | {name} | "
+                + " | ".join(f"{m.get(q, 0.0):.2f}" for q in quad_keys)
+                + " |"
+            )
 
 
 if __name__ == "__main__":

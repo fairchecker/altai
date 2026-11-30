@@ -30,7 +30,9 @@
     "semantic_unseen_wrong": 0.0,
     "semantic_unseen_abstain": 0.0,
     "unseen_recall_gain_pts": 70.0,
-    "exception_recall": 1.0,
+    "exception_recall_before": 1.0,
+    "exception_recall_after": 1.0,
+    "exception_degradation_pts": 0.0,
     "ltm_source_rate": 0.3,
     "semantic_source_rate": 0.7,
     "fact_revoked_after_episode_invalidated": 1.0

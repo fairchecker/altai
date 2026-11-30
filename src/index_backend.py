@@ -219,6 +219,8 @@ class PartitionBackend:
         at_time: Optional[int] = None,
     ) -> List[RetrievalHit]:
         """Score every active, temporally valid slot; return top-k hits."""
+        if top_k is not None and top_k <= 0:
+            return []
         mask = self.active.copy()
         if at_time is not None:
             # Half-open validity [valid_from, valid_until): a state transition at

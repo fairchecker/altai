@@ -2,7 +2,7 @@
 
 Репозиторий: `/home/bob/Documents/Code/altai`  
 Спецификация: `hdc_kv_adaptive_associative_intelligence_spec_v5_1.md` (v5.1)  
-Итоговый статус: **M0–M4 реализованы, 42 pytest-теста проходят, все эксперименты воспроизводимы командами из раздела «Запуск».**
+Итоговый статус: **M0–M4 реализованы, 51 pytest-тест проходит, все эксперименты воспроизводимы командами из раздела «Запуск».**
 
 ---
 
@@ -10,11 +10,11 @@
 
 | Milestone | Статус | Главный измеренный результат |
 |---|---|---|
-| **M0** | Готов | 6/6 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward 0.767 |
+| **M0** | Готов | 6/6 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward **1.000** |
 | **M1** | Готов | KVMemory: 2×2 pass rate **1.00** по всем квадрантам; SimHash angular MAE **0.0125**; арена **2118 B/slot** ≤ 2208; generational safety — все проверки true |
-| **M2** | Готов | ΔP истинной причины **0.810** против дистрактора **0.018**; random-seen: WM echo error **0.214** vs LTM **0.612**; random-unseen WM **0.773**; WorldSim queries **12/12** |
+| **M2** | Готов | ΔP истинной причины **0.810** против дистрактора **0.018**; random-seen: WM echo error **0.105** vs LTM **0.484**; random-unseen WM **0.659**; WorldSim queries **12/12** |
 | **M3** | Готов | retry `sleep(1)` побитово идентичен; редкая запись выживает 20 эпох, обычная удалена; graduation даёт **+70 п.п.** recall на unseen-контексте при exception recall **1.00**; revoke факта работает |
-| **M4** | Готов | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP остаётся; REINFORCE F1 **0.021**, CI **[-0.633, -0.455]** → выведен из архитектуры (класс сохранён только для абляции) |
+| **M4** | Готов | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP остаётся; REINFORCE F1 **0.021**, Δ vs ShadowMLP CI **[-0.633, -0.455]** → выведен из архитектуры |
 
 Главный отрицательный результат: **критерий «Factored Content + Context Keys бьёт TripleBound на ≥15 п.п. при 200 contexts/key или 45% context flips» не подтверждён** на реализованных бенчмарках (подробно в §3.4 и §7). Механизм оставлен из-за identity-gating (квадрант B: 100% против 0% у всех baseline’ов), но заявлять преимущество по 200 контекстам нет оснований.
 
@@ -62,7 +62,7 @@ src/
   agent.py                 # M2: online loop, WM, query feedback, gate hook
   consolidation.py         # M3: epochs, decay, contradictions, graduation
   plasticity_gate.py       # M4: Heuristic, RateMatchedRandom, ShadowMLP, REINFORCE
-tests/                     # 42 теста
+tests/                     # 51 тест
 experiments/run_m0..m4.py  # воспроизводимые эксперименты
 reports/m0..m4_results.json# сырые измеренные результаты
 pytest.ini
@@ -101,7 +101,7 @@ main
 ### 3.2 Найденные проблемы исходного M0 и исправления
 
 1. **Несовпадение имён файлов и импортов.** Код импортировал `config`, `src.entity_store`, `src.relation_proposer`, `src.world_sim`, `src.baselines`, но файлы лежали плоско. Исправлено структурой.
-2. **Некорректный масштаб шума.** `obs_noise_std = 0.12` и `context_noise_std = 0.10` — это per-dimension σ. При `embed_dim = 128` косинус между двумя независимыми наблюдениями одной сущности равен `1 / sqrt(1 + 128·σ²)`. Для σ=0.12 это **0.35**, то есть повторные наблюдения одной сущности становились почти ортогональными; все M0-ожидания («высокое сходство у same entity») рушились. Дефолты откалиброваны: σ=0.02 → cos ≈ **0.951**, look-alike остаются в диапазоне 0.88–0.95.
+2. **Некорректный масштаб шума.** `obs_noise_std = 0.12` и `context_noise_std = 0.10` — это per-dimension σ. При `embed_dim = 128` ожидаемый косинус между двумя независимыми наблюдениями одной сущности равен `1/(1 + d·σ²)`. Для σ=0.12 это **0.3518**, то есть повторные наблюдения одной сущности становились почти ортогональными; все M0-ожидания («высокое сходство у same entity») рушились. Дефолты откалиброваны: σ=0.02 → cos ≈ **0.9516**, look-alike остаются в диапазоне 0.88–0.95.
 3. **Порог abstention у PlainKNN маскировал failure на квадранте B.** При σ=0.08 twin_b имел сходство ~0.51 с twin_a, порог `min_similarity=0.50` заставлял baseline абстенироваться, и тест «PlainKNN проваливает B» проходил по неверной причине. Порог снижен до **0.30**, чтобы baseline честно отвечал и ошибался на look-alike.
 
 ### 3.3 Результаты M0 (5 seed’ов)
@@ -119,28 +119,28 @@ Contextual episode (12 запросов на seed):
 
 | Memory | mean reward | DEFAULT pass | EXCEPTION pass |
 |---|---:|---:|---:|
-| PlainKNN | −0.067 | 0.60 | 0.33 |
+| PlainKNN | 0.033 | 0.63 | 0.40 |
 | NoContext | 0.000 | 0.00 | 1.00 |
-| TripleBound | **0.767** | 0.60 | 1.00 |
+| TripleBound | **1.000** | 1.00 | 1.00 |
 | FIFO | 0.000 | 0.00 | 0.00 |
 
 Hazard episode (8 событий/seed, 24 запроса; `world_reward=-1` у hazard, 0 у safe move):
 
 | Memory | mean reward | accuracy | wrong | abstain | CAUSAL | HAZARD_LOC | SAFE_MOVE |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PlainKNN | 0.367 | 0.683 | 0.317 | 0.000 | 1.00 | 0.525 | 0.525 |
-| NoContext | **0.667** | **0.833** | 0.167 | 0.000 | 1.00 | 0.500 | 1.00 |
-| TripleBound | 0.375 | 0.467 | 0.092 | 0.442 | 1.00 | 0.200 | 0.200 |
-| FIFO | 0.333 | 0.500 | 0.167 | 0.333 | 0.500 | 0.500 | 0.500 |
+| PlainKNN | **0.683** | **0.842** | 0.158 | 0.000 | 1.00 | 0.53 | 1.00 |
+| NoContext | 0.667 | 0.833 | 0.167 | 0.000 | 1.00 | 0.50 | 1.00 |
+| TripleBound | 0.658 | 0.725 | 0.067 | 0.208 | 1.00 | 0.20 | 0.97 |
+| FIFO | 0.333 | 0.500 | 0.167 | 0.333 | 0.50 | 0.50 | 0.50 |
 
-NoContext выигрывает hazard suite: ключи `(rel, subject)` для `CAUSES` и `LOCATED_IN` фактически уникальны на актора/опасность, перезапись не мешает, а context-binding TripleBound страдает от повторного использования одной hazard разными акторами и от смешения контекстов storm/normal. Это хороший отрицательный контроль: контекстное связывание не является универсально лучшим.
+После устранения cross-suite загрязнения (fresh memory на каждый suite) hazard suite выигрывает PlainKNN по mean reward (0.683), NoContext близко (0.667), TripleBound хуже (0.658). Причина — `HAZARD_LOC`: одна и та же hazard используется несколькими акторами, и context-binding TripleBound не может различить их локации (pass 0.20), тогда как простая перезапись ключа `(rel, subject)` частично спасает. Это полезный отрицательный контроль: контекстное связывание не является универсально лучшим. Первый прогон (с общими для всех suite memory) давал смещённые числа; в отчёте и JSON — только fresh-memory значения.
 
 ### 3.4 Почему получилось именно так
 
 - Все baseline’ы, кроме TripleBound, игнорируют контекст, поэтому на contextual episode либо перезаписывают default исключением (NoContext), либо вытесняют ассоциации шумом (FIFO), либо путают default/exception (PlainKNN).
-- TripleBound связывает subject·rel·context и потому разделяет default/exception, но **не разделяет identity и similarity**: на квадранте B он, как и все, отвечает локацией look-alike. Это ровно та проблема, ради которой вводится `EntityStore` + identity-gating в M1.
+- TripleBound связывает subject·rel·context и на чистом contextual episode решает задачу идеально (1.000; после fresh-memory rerun), но **не разделяет identity и similarity**: на квадранте B он, как и все, отвечает локацией look-alike. Это ровно та проблема, ради которой вводится `EntityStore` + identity-gating в M1.
 - Abstention на квадранте D у всех — следствие отсутствия записей `OWNS`, а не интеллекта.
-- Hazard suite показывает обратную сторону TripleBound: при повторяющихся hazard-сущностях и двух контекстах (storm/normal) связанный ключ теряет точность, тогда как простая перезапись `(rel, subject)` случайно оказывается сильной. Это ещё один аргумент, что 200-context критерий надо проверять на адверсариальном, а не на случайном наборе.
+- Hazard suite показывает обратную сторону TripleBound: при повторяющихся hazard-сущностях и двух контекстах (storm/normal) связанный ключ теряет точность на `HAZARD_LOC` (0.20), тогда как простая перезапись `(rel, subject)` частично спасает. Это ещё один аргумент, что 200-context критерий надо проверять на адверсариальном, а не на случайном наборе.
 
 ---
 
@@ -184,7 +184,7 @@ NoContext выигрывает hazard suite: ключи `(rel, subject)` для 
 | mean absolute cross-bit correlation | 0.0469 |
 | angular similarity MAE | **0.0125** |
 
-Cross-bit correlation ~0.047 — это не дефект калибровки, а следствие 4096 случайных гиперплоскостей в 128-мерном пространстве: для случайных единичных строк `E|corr| ≈ (2/π)/sqrt(d) ≈ 0.056`. Нулевого значения при d≪D достичь нельзя без ортогонализации, которая сломала бы несмещённость.
+Cross-bit correlation ~0.047 измерена на первых 256 из 4096 бит (`calibrate` использует `min(256, hdc_dim)`). Это не дефект калибровки, а следствие 4096 случайных гиперплоскостей в 128-мерном пространстве: для случайных единичных строк `E|corr| ≈ (2/π)·sqrt(2/(πd)) ≈ 0.045`. Нулевого значения при d≪D достичь нельзя без ортогонализации, которая сломала бы несмещённость.
 
 ### 4.3 2×2 через KVMemory
 
@@ -218,7 +218,7 @@ KVMemory выигрывает ровно за счёт identity-gating: на з�
 
 Два бенчмарка:
 
-1. **Contextual WorldSim, zero-risk curve.** Калибровка на train, ECE теста **0.0112**; risk=0 до coverage ≈0.50, затем risk растёт до 0.413 при coverage=1.0. Default-политика на этом наборе даёт те же accuracy/abstain, что и calibrated: оба порога отсекают незнакомые контексты.
+1. **Synthetic context-flip benchmark, zero-risk curve.** Это `bench_calibrated_abstention` в `run_m1.py`: синтетические ключи/контексты с 30% flipped-контекстов, не `WorldSimEnv`. Калибровка на train, ECE теста **0.0112**; risk=0 до coverage ≈0.50, затем risk растёт до 0.413 при coverage=1.0. Default-политика на этом наборе даёт те же accuracy/abstain, что и calibrated: оба порога отсекают незнакомые контексты. Реальный WorldSim-результат — §5.4 (12/12), без ECE/risk-curve.
 2. **Ambiguous context pairs** (10 ключей × 10 контекстов × 5 seed’ов, D=256, σ=0.06; 50% запросов имеют два конкурирующих значения под одним контекстом):
 
 | Политика | correct | wrong | abstain |
@@ -234,10 +234,10 @@ KVMemory выигрывает ровно за счёт identity-gating: на з�
 
 | Вариант | Accuracy |
 |---|---:|
-| `c_fast + c_slow` | **0.700** |
+| `c_fast + c_slow` | **0.133** |
 | только `c_slow` (fast=0) | **0.000** |
 
-Прирост **+70 п.п.** при цене +512 B/slot. Критерий удаления (`<2%` прироста) не срабатывает: канал остаётся.
+Прирост **+13.3 п.п.** при цене +512 B/slot. Это слабее первоначального pilot-результата (0.70) потому что теперь истории — перестановки одного multiset, а не разные элементы; остаётся только чистый order-сигнал. Критерий удаления (`<2%` прироста) всё равно не срабатывает: канал остаётся.
 
 ### 4.7 Арена и generational safety
 
@@ -254,8 +254,8 @@ KVMemory выигрывает ровно за счёт identity-gating: на з�
 ### 4.8 Что не сработало и почему
 
 - **Критерий 200 contexts / 45% flips не подтверждён.** Случайные ортогональные контексты при D≥512 делают задачу лёгкой: точный per-record TripleBound не страдает от «утечки» контекста, а при незнакомом контексте оба метода просто abstain’ят. Чтобы критерий имел смысл, нужен либо адверсариальный benchmark с похожими контекстами и перегрузкой (>200 контекстов/ключ), либо baseline в виде суперпозиционной памяти с одним агрегированным ключом, а не per-record exact.
-- **Kalibraция даёт мало на реалистичных данных.** Пороги оптимизируют условную точность ответа, поэтому coverage падает; на zero-risk наборе default уже оптимален. Это не ошибка реализации, а свойство распределения.
-- **c_slow в агенте — явный ситуационный код, а не recency-weighted история.** При попытке использовать `ContextTracker.state()` для c_slow на WorldSim contextual episode агент отвечал **6/12** вместо **12/12**: recency-смесь всех контекстов эпизода размывала текущую ситуацию. В агенте c_slow = `h(current context)`, а order-sensitive часть остаётся в c_fast. Это осознанное отклонение от буквальной формулы; оно зафиксировано здесь.
+- **Kalibraция даёт мало на синтетическом context-flip наборе.** Пороги оптимизируют условную точность ответа, поэтому coverage падает; на zero-risk наборе default уже оптимален. Это не ошибка реализации, а свойство распределения; на реальном WorldSim ECE/risk-curve не измерялись.
+- **c_slow в агенте — явный ситуационный код, а не recency-weighted история.** В pilot-прогоне (не входит в JSON-артефакты) использование `ContextTracker.state()` для c_slow на WorldSim contextual episode давало 6/12 против 12/12 у явного situational-кода: recency-смесь всех контекстов эпизода размывала текущую ситуацию. В агенте c_slow = `h(current context)`, а order-sensitive часть остаётся в c_fast. Это осознанное отклонение от буквальной формулы; воспроизводимого артефакта для 6/12 нет. Воспроизводимый `c_fast`-ablation на перестановках одного multiset даёт 0.133 vs 0.000 (+13.3 п.п.).
 
 ---
 
@@ -277,7 +277,7 @@ KVMemory выигрывает ровно за счёт identity-gating: на з�
 - `WorkingMemory` — recent-episodic буфер (источник WM-эха), отдельный от LTM.
 - Online loop: предсказание до записи → ошибки LTM/WM/joint → обновление контекста → запись кандидатов → (опционально) gate.
 - `answer_query`: LTM + WM, выбор по confidence; если оба abstain — semantic fallback (M3).
-- `query_feedback`: при −1 флагует contributing LTM records; никогда не повышает salience.
+- `query_feedback`: при −1 флагует contributing LTM hits или semantic provenance; никогда не повышает salience.
 
 ### 5.2 4-regime epistemic matrix (5 seed’ов)
 
@@ -286,11 +286,11 @@ KVMemory выигрывает ровно за счёт identity-gating: на з�
 | Regime | LTM error | WM error | joint error | Δ LTM | Δ WM | Δ joint |
 |---|---:|---:|---:|---:|---:|---:|
 | stable seen | 0.084 | 0.084 | 0.084 | +0.034 | +0.034 | +0.034 |
-| stable unseen order/context | 0.084 | 0.084 | 0.084 | +0.034 | +0.034 | +0.034 |
-| random seen (WM echo) | **0.612** | **0.214** | 0.214 | −0.017 | +0.026 | +0.026 |
-| random unseen | 0.638 | **0.773** | 0.808 | −0.011 | **−0.026** | −0.029 |
+| stable unseen order/context | 0.256 | 0.256 | 0.256 | +0.038 | +0.038 | +0.038 |
+| random seen (WM echo) | **0.484** | **0.105** | 0.105 | −0.014 | +0.037 | +0.037 |
+| random unseen | 0.631 | **0.659** | 0.750 | −0.011 | **−0.023** | −0.028 |
 
-Ключевой trap: на случайной последовательности, которую WM запомнил, online/seen-канал показывает низкую ошибку и **положительную** Δ WM (+0.026), но на unseen continuation WM ошибается 0.773, а held-out Δ отрицательна (−0.026). Именно поэтому epistemic progress читается из held-out, а не из WM-эха.
+Ключевой trap: на случайной последовательности, которую WM запомнил, online/seen-канал показывает низкую ошибку и **положительную** Δ WM (+0.037), но на unseen continuation WM ошибается 0.659, а held-out Δ отрицательна (−0.023). Именно поэтому epistemic progress читается из held-out, а не из WM-эха. После включения temporal `at_time` в Agent (M2 audit fix) stable-unseen вырос с 0.084 до 0.256: unseen-контекст/порядок теперь честно отделяется от записей с тем же шагом из других эпизодов.
 
 ### 5.3 Trial-scoped ΔP и distractor rejection
 
@@ -313,10 +313,10 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 
 ### 5.5 Что не сработало и почему
 
-- **Joint error — это OR двух источников.** В random-seen joint error совпадает с WM error, потому что достаточно одного правильного предсказания. Это ослабляет диагностику: joint не показывает конфликт LTM/WM, только факт наличия правильного ответа.
+- **Joint error — это трёхуровневое правило, не просто OR.** `agent.py` ставит 0, если хотя бы один источник прав; 0.5, если оба abstain; 1.0 иначе. Поэтому «один abstain + один wrong» даёт joint=1.0, хуже каждого источника (видно в random-unseen: joint 0.750 > LTM 0.631 и WM 0.659). Диагностика показывает не только наличие правильного ответа, но и штраф за конфликт abstain/wrong; это надо учитывать при интерпретации.
 - **Δ-дельты маленькие** (0.03) из-за EMA с β=0.2 и коротких probe-последовательностей; для отчётности важнее сами ошибки, чем знак дельты.
-- **Eligibility не получает сигнала в WorldSim:** в сгенерированных эпизодах `world_reward` всегда 0, поэтому `observe_group` не вызывается (`eligibility_groups = 0`). ΔP проверен на синтетических группах, а не на WorldSim-наградах. Для полной интеграции нужны hazard/action события с ненулевой наградой — в M0/M2 генераторе их нет.
-- **WM-эхо чувствительно к capacity.** При capacity 32 WM хранит две последние последовательности и конфликтует; при capacity 15 (одна последовательность) эхо чистое. Это подтверждает, что trap зависит от бюджета WM, и в отчёте фиксируется как параметр, а не универсальное свойство.
+- **Eligibility не получает сигнала в M2 WorldSim-прогоне:** используется contextual episode, где `world_reward` всегда 0, поэтому `observe_group` не вызывается (`eligibility_groups = 0`). Hazard episode с `world_reward=-1` добавлен в M0, но Agent/eligibility на нём не прогонялись. ΔP проверен на синтетических группах, а не на сквозном WorldSim-награждении.
+- **WM-эхо чувствительно к capacity.** Эксперименты используют `wm_capacity=15` (примерно одна последовательность из 7 переходов × 2 кандидата). Отдельного артефакта для capacity-32 сравнения нет; trap зафиксирован как свойство конкретного бюджета WM, а не универсальный закон.
 
 ---
 
@@ -326,7 +326,7 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 
 **`src/consolidation.py`**
 - `last_consolidated_episode_id`, `last_decay_epoch`.
-- `sleep(epoch)`: `epoch <= last_decay_epoch` — строгий no-op. Новый epoch применяет decay один раз.
+- `sleep(epoch)`: `epoch <= last_decay_epoch` — строгий no-op. Новый epoch применяет decay один раз и обновляет/graduating факты на уже известном `last_consolidated_episode_id`; новые эпизоды требуют `up_to_episode`/`consolidate`.
 - Decay: `importance = reliability·(1+salience)`; при `importance > tau_prot` запись защищена; иначе `r' = r·(λ_base + (λ_max−λ_base)·r)`; при `r' < tau_prune` — prune.
 - `consolidate(episode_id)`: группировка активных записей по `(rel, subject, value)`; graduation при:
   - ≥ `grad_min_episodes` различных эпизодов;
@@ -340,7 +340,9 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 
 **Интеграция в Agent:** `attach_consolidator`, semantic fallback только если LTM/WM abstain, обработка state transition при записи.
 
-### 6.2 Результаты (5 seed’ов)
+### 6.2 Результаты
+
+Первые три проверки (`epoch_idempotency`, `rare_survival`, `contradiction_and_transition`) — детерминированные single-run проверки; только `graduation` усреднён по 5 seed’ам (42–46).
 
 | Проверка | Результат |
 |---|---|
@@ -360,7 +362,9 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 | episodic unseen correct | 0.30 |
 | semantic unseen correct | **1.00** |
 | **unseen recall gain** | **+70 п.п.** |
-| exception recall | **1.00** |
+| exception recall before graduation | 1.00 |
+| exception recall after graduation | **1.00** |
+| exception degradation | **0 п.п.** |
 | fact revoked after episode invalidation | 1.00 |
 | partial invalidation: provenance 29/30 | проверено тестом |
 
@@ -370,6 +374,10 @@ Contextual episode, 5 seed’ов: **correct 1.00, wrong 0.00, abstain 0.00**, �
 - **Кластеризация контекстов обязательна.** Без неё три повтора одного exception-контекста дают max ctx similarity 1.0 и группа никогда не graduating’ится; с кластеризацией повтор одной и той же ситуации не считается diversity. Это не описано буквально в спецификации, но необходимо для работоспособности критерия.
 - **Semantic fallback не исправляет уверенно неверный episodic ответ.** Если LTM отвечает (пусть и неверно) с прохождением порогов, semantic не вызывается. Это сознательный приоритет exception override.
 - **Факты пересчитываются из активных записей при каждом consolidate.** Это упрощает revocation, но стоимость O(active slots × groups); для 120k слотов нужен инкрементальный вариант.
+- **`sleep(epoch)` делает один decay-шаг на новый watermark, без catch-up за пропущенные эпохи.** Если вызвать `sleep(10)` после `sleep(1)`, decay применится один раз, а не девять. Это соответствует проверенному сценарию «advance by 1», но не является полным календарным catch-up; для него нужен цикл по эпохам.
+- **Graduation рассматривает только открытые записи** (`valid_until == INT64_MAX`); state-transition записи с конечным `valid_until` исключены, чтобы историческая локация не воскресала как текущий semantic fact.
+- **`sleep(epoch)` обновляет факты на уже известном `last_consolidated_episode_id`** (post-decay refresh/graduation). Новые эпизоды в факты не попадают, пока не передан `up_to_episode` или не вызван `consolidate`; это сохраняет watermark-контракт, но не заменяет явную консолидацию новых эпизодов.
+- **Temporal queries требуют явного `at_time`.** После state transition старый и новый слоты оба активны; `KVMemory.query(at_time=None)` не знает, на какой момент отвечать, и при конфликте значений abstain’ит. `Agent.answer_query(query, at_time=...)` и online `_predict` теперь прокидывают время; для внешних запросов `at_time` нужно передать явно.
 
 ---
 
@@ -407,7 +415,7 @@ Paired bootstrap (F1):
 | RateMatchedRandom − Heuristic | −0.256 | [−0.333, −0.158] | хуже |
 | Oracle − Heuristic | +0.236 | [0.145, 0.331] | верхняя граница |
 | ShadowMLP − Random | +0.481 | [0.383, 0.573] | значимо |
-| REINFORCE − ShadowMLP | **−0.546** | **[−0.633, −0.455]** | хуже → **удалён** |
+| REINFORCE − ShadowMLP | **−0.546** | **[−0.633, −0.455]** | хуже → **выведен** |
 
 ### 7.3 Что не сработало и почему
 
@@ -423,11 +431,11 @@ Paired bootstrap (F1):
 | Механизм | Критерий | Что измерено | Решение |
 |---|---|---|---|
 | Factored content+context keys | ≥15 п.п. над TripleBound при 45% flips или 200 ctx/key | 45% flips: tie (pass 1.00 у всех); 200 ctx: tie при σ=0; при σ=0.05 TB **лучше** (0.996 vs 0.925) | **Не подтверждено.** Оставлено из-за identity-gating; заявлять преимущество нельзя |
-| Separate c_fast + c_slow | c_fast даёт <2% на order-sensitive queries при +512 B | +70 п.п. (0.70 vs 0.00) | **Оставить** |
+| Separate c_fast + c_slow | c_fast даёт <2% на order-sensitive queries при +512 B | +13.3 п.п. (0.133 vs 0.000) на перестановках одного multiset | **Оставить** (порог 2% не достигнут) |
 | Strength prior ω_w>0 | Не ухудшает Precision@k без роста F1 | Не реализован как отдельный механизм; `omega_w` зарезервирован | **Не проверено** |
 | ΔP contingency filter | ≥20 п.п. rejection над eligibility decay + ψ_rel | True ΔP 0.810 vs distractor 0.018; baseline decay не реализован | **Частично**: фильтр работает, сравнение с baseline отсутствует |
-| Epistemic learning progress | Отвергает WM-memorized random continuations | 4-regime trap: WM echo 0.214, unseen 0.773, held-out Δ −0.026 | **Подтверждено качественно**; pragmatic-only baseline не реализован |
-| Episodic→semantic graduation | +20 п.п. unseen recall, ≤5 п.п. падения exception | +70 п.п.; exception 1.00 (0 degradation) | **Оставить** |
+| Epistemic learning progress | Отвергает WM-memorized random continuations | 4-regime trap: WM echo 0.105, unseen 0.659, held-out Δ −0.023 | **Подтверждено качественно**; pragmatic-only baseline не реализован |
+| Episodic→semantic graduation | +20 п.п. unseen recall, ≤5 п.п. падения exception | +70 п.п.; exception 1.00 до и после (0 degradation) | **Оставить** |
 | LOO supervised MLP | Значимо лучше Heuristic по 95% CI на 10 seed’ах | +0.226, CI [0.153, 0.304] | **Оставить** |
 | REINFORCE training | Не хуже supervised LOO по F1/дисперсии | −0.546, CI [−0.633, −0.455] | **Вывести из архитектуры**; код сохранён только как ablation |
 
@@ -443,7 +451,7 @@ Paired bootstrap (F1):
 | 2 | Замороженное online-восприятие | Выполнен | `SimHashProjection` без градиентов; MLP M4 обучается только на gate-признаках, энкодер не затрагивает |
 | 3 | Калиброванная HDC-геометрия | Выполнен с оговоркой | MAE 0.0125, balance RMS 0.0157; cross-bit corr 0.047 — неустранимо при d=128, D=4096; tie-break от hash(sorted inputs, weights) |
 | 4 | Relation-partitioned content key (Option A) | Выполнен | `content_key = h_subject`; партиции по `rel_id`; отдельного relation-binding в content нет |
-| 5 | Раздельные fast/slow контексты | Выполнен с отклонением | Хранятся/скорируются раздельно; c_fast ablation +70 п.п.; в агенте c_slow = явный situational code, не recency-смесь (см. §4.8) |
+| 5 | Раздельные fast/slow контексты | Выполнен с отклонением | Хранятся/скорируются раздельно; c_fast ablation +13.3 п.п. на перестановках multiset; в агенте c_slow = явный situational code, не recency-смесь (см. §4.8) |
 | 6 | Нет stage-1 truncation | Выполнен | `_score_key` вызывает `search(top_k=None)`; тест 500 слотов: все 500 скорируются |
 | 7 | Раздельные LTM/WM/joint | Выполнен | `TemporalProcessor` + source provenance; 4-regime matrix |
 | 8 | Utility / validation / valence разделены | Выполнен | `world_reward` → salience + signed valence; query feedback только `flagged`, ΔP/salience не меняются; тест |
@@ -461,7 +469,7 @@ Paired bootstrap (F1):
 5. **M4 MLP проверен на синтетическом gate-benchmark.** Следующий шаг — end-to-end WorldSim с реальными `M_-t`-features и attribution-метками из retrieval outcome.
 6. **Consolidation не инкрементальна.** Для 120k слотов нужен инкрементальный graduation/revocation вместо полного пересчёта.
 7. **Память учитывает только KV-арену.** EntityStore, WM, free lists, Python-объекты и reverse-link maps не входят в 2118 B/slot.
-8. **Нет реального hazard/action reward-потока.** Eligibility ΔP проверен на синтетике; WorldSim генерирует `world_reward=0`.
+8. **Hazard/action reward-поток не интегрирован с Agent.** M0 генерирует hazard episode с `world_reward=-1`, но M2 eligibility проверен на синтетических группах; сквозной прогон Agent на hazard-наградах ещё не сделан.
 
 ---
 
@@ -470,7 +478,7 @@ Paired bootstrap (F1):
 ```bash
 cd /home/bob/Documents/Code/altai
 /root/.venv-wsp/bin/python -m pytest -q
-# 42 passed
+# 51 passed
 
 /root/.venv-wsp/bin/python -m experiments.run_m0
 /root/.venv-wsp/bin/python -m experiments.run_m1
@@ -489,4 +497,4 @@ cd /home/bob/Documents/Code/altai
 | `reports/m3_results.json` | epochs, rare survival, contradictions, graduation |
 | `reports/m4_results.json` | per-gate метрики, paired bootstrap CI |
 
-Проверка после последнего изменения кода: `pytest -q` → **42 passed** (~28 s). Все числа в отчёте взяты из JSON-артефактов, а не оценены на глаз.
+Проверка после последнего изменения кода: `pytest -q` → **51 passed** (~25 s). Все табличные числа взяты из JSON-артефактов; два pilot-наблюдения (6/12 для c_slow-режима и capacity-32 WM) явно помечены как не входящие в артефакты.

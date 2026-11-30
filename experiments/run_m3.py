@@ -140,6 +140,21 @@ def _graduation_case(seed: int) -> Dict[str, float]:
                 episode=episode, step=episode * 100 + 50,
             )
         )
+    def exception_recall() -> int:
+        correct = 0
+        for cvec in [contexts[10]] * 10:
+            q = QuerySpec(
+                rel_id=RelationType.LOCATED_IN,
+                subject_id=1,
+                subject_vec=subject,
+                context_vec=cvec,
+                expected_value_id=200,
+            )
+            ans = agent.answer_query(q)
+            correct += int((not ans.abstained) and ans.value_id == 200)
+        return correct
+
+    exception_before = exception_recall()
     rep = cons.consolidate(2)
     fact_exists = (int(RelationType.LOCATED_IN), 1, 100) in cons.facts
     fact_count = len(cons.facts)
@@ -173,17 +188,7 @@ def _graduation_case(seed: int) -> Dict[str, float]:
         else:
             sem_wrong += 1
 
-    exc_correct = 0
-    for cvec in [contexts[10]] * 10:
-        q = QuerySpec(
-            rel_id=RelationType.LOCATED_IN,
-            subject_id=1,
-            subject_vec=subject,
-            context_vec=cvec,
-            expected_value_id=200,
-        )
-        ans = agent.answer_query(q)
-        exc_correct += int((not ans.abstained) and ans.value_id == 200)
+    exception_after = exception_recall()
 
     # Revoke one episode's supporting records; 2 episodes remain < grad_min_episodes.
     for h in created[:10]:
@@ -203,7 +208,9 @@ def _graduation_case(seed: int) -> Dict[str, float]:
         "semantic_unseen_wrong": sem_wrong / n_unseen,
         "semantic_unseen_abstain": sem_abstain / n_unseen,
         "unseen_recall_gain_pts": 100.0 * (sem_correct - ep_correct) / n_unseen,
-        "exception_recall": exc_correct / 10.0,
+        "exception_recall_before": exception_before / 10.0,
+        "exception_recall_after": exception_after / 10.0,
+        "exception_degradation_pts": 100.0 * (exception_before - exception_after) / 10.0,
         "ltm_source_rate": sources.get("LTM", 0) / n_unseen,
         "semantic_source_rate": sources.get("SEMANTIC", 0) / n_unseen,
         "fact_revoked_after_episode_invalidated": float(not fact_after_revoke),
