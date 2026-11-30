@@ -221,8 +221,10 @@ class PartitionBackend:
         """Score every active, temporally valid slot; return top-k hits."""
         mask = self.active.copy()
         if at_time is not None:
+            # Half-open validity [valid_from, valid_until): a state transition at
+            # step t supersedes the old record without overlapping the new one.
             mask &= self.valid_from <= at_time
-            mask &= at_time <= self.valid_until
+            mask &= at_time < self.valid_until
         idx = np.flatnonzero(mask)
         if idx.size == 0:
             return []
