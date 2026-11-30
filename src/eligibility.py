@@ -70,31 +70,44 @@ class EligibilityTracker:
         self,
         group_id: int,
         signatures: Iterable[Signature],
-        success: bool,
+        salient: Optional[bool] = None,
+        *,
+        success: Optional[bool] = None,
     ) -> None:
-        """Record one independent trial for the group (replays are idempotent)."""
+        """Record one independent trial for the group (replays are idempotent).
+
+        ``salient`` is the v6 name: any non-zero world reward (+1 goal, -1
+        hazard) is a salient outcome; neutral steps populate the non-salient
+        cells. ``success`` remains as a deprecated positional/keyword alias.
+        """
         if int(group_id) == UNRESOLVED_ID:
             return
+        if salient is None:
+            if success is None:
+                raise ValueError("observe_group requires 'salient' (or legacy 'success')")
+            salient = success
+        elif success is not None and bool(success) != bool(salient):
+            raise ValueError("conflicting 'salient' and legacy 'success' arguments")
         sigs = self._clean_signatures(signatures)
         existing = self._groups.get(int(group_id))
         if existing is None:
-            self._groups[int(group_id)] = (sigs, bool(success))
+            self._groups[int(group_id)] = (sigs, bool(salient))
         else:
-            old_sigs, old_success = existing
-            self._groups[int(group_id)] = (old_sigs | sigs, old_success)
+            old_sigs, old_salient = existing
+            self._groups[int(group_id)] = (old_sigs | sigs, old_salient)
 
     def contingency(self, signature: Signature) -> Contingency:
         sig = (int(signature[0]), int(signature[1]), int(signature[2]))
         if sig[1] == UNRESOLVED_ID or sig[2] == UNRESOLVED_ID:
             return Contingency(0, 0, 0, 0, 0.0, 0.0, 0.0)
         a = b = c = d = 0
-        for sigs, success in self._groups.values():
+        for sigs, salient in self._groups.values():
             present = sig in sigs
-            if present and success:
+            if present and salient:
                 a += 1
             elif present:
                 b += 1
-            elif success:
+            elif salient:
                 c += 1
             else:
                 d += 1

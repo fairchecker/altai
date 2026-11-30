@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 
@@ -21,6 +21,8 @@ class QuerySpec:
     context_vec: Optional[np.ndarray]
     expected_value_id: int  # UNRESOLVED_ID (-1) if NO valid association exists (abstention expected)
     quadrant: str = "GENERAL"  # "A", "B", "C", "D", "EXCEPTION", "DEFAULT", "GENERAL"
+    episode_id: int = -1
+    at_time: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -414,3 +416,260 @@ class WorldSimEnv:
                 )
             )
         return observations, queries
+
+    def generate_unified_campaign(
+        self,
+        num_episodes: int = 10,
+        *,
+        seed: Optional[int] = None,
+        distractor_events: int = 8,
+    ) -> Tuple[List[Observation], List[QuerySpec]]:
+        """Unified multi-episode Stage-A campaign for M5 integration tests.
+
+        Combines default/exception location rules, valid MOVE transitions,
+        same-context factual corrections, negative-valence hazards preceded by
+        causal cues, neutral background distractors, look-alike decoys and
+        held-out unseen-context queries.  The caller processes episodes in
+        order and calls ``consolidator.sleep(epoch, up_to_episode=ep)`` between
+        them; this method only emits the deterministic stream.
+
+        Sets ``self.campaign_truth`` to the set of true association signatures
+        and ``self.campaign_episode_last_step`` to per-episode final steps.
+        """
+        rng = np.random.default_rng(self.cfg.seed + 9000 if seed is None else seed)
+        obs: List[Observation] = []
+        queries: List[QuerySpec] = []
+        truth: set = set()
+        episode_last_step: Dict[int, int] = {}
+        step = 0
+
+        def noisy(vec: np.ndarray, sigma: float) -> np.ndarray:
+            if sigma <= 0.0:
+                return vec.copy()
+            x = vec + rng.normal(0.0, sigma, size=vec.shape).astype(np.float32)
+            return (x / max(float(np.linalg.norm(x)), 1e-12)).astype(np.float32)
+
+        def emit(
+            episode: int,
+            event_type: str,
+            subject: EntityRecord,
+            target: Optional[EntityRecord],
+            context: EntityRecord,
+            rel: RelationType,
+            reward: float,
+            group: int,
+            subject_id: Optional[int] = None,
+            target_id: Optional[int] = None,
+        ) -> None:
+            nonlocal step
+            obs.append(
+                Observation(
+                    step_t=step,
+                    episode_id=episode,
+                    event_group_id=group,
+                    event_type=event_type,
+                    subject_vec=noisy(subject.latent_vec, self.cfg.obs_noise_std),
+                    target_vec=None if target is None else noisy(target.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=noisy(context.latent_vec, self.cfg.context_noise_std),
+                    subject_id=subject.entity_id if subject_id is None else subject_id,
+                    target_id=(target.entity_id if target is not None else UNRESOLVED_ID)
+                    if target_id is None
+                    else target_id,
+                    rel_hint=rel,
+                    world_reward=float(reward),
+                )
+            )
+            step += 1
+
+        default_actors = self.actors[:6]
+        normal = self.contexts[0]
+        festival = self.contexts[1]
+        storm = self.contexts[2]
+        transition_actors = self.actors[6:8]
+        contradiction_actor = self.actors[8]
+        hazard_actors = self.actors[9:11]
+        decoy_actor = self.actors[-1]
+        default_locations = {
+            a.entity_id: self.locations[i % len(self.locations)]
+            for i, a in enumerate(default_actors)
+        }
+        exception_locations = {
+            a.entity_id: self.locations[(i + 3) % len(self.locations)]
+            for i, a in enumerate(default_actors)
+        }
+
+        for episode in range(int(num_episodes)):
+            local = 0
+
+            def group() -> int:
+                nonlocal local
+                g = episode * 100_000 + local
+                local += 1
+                return g
+
+            # Default and contextual exception rules.  The default rule is
+            # observed under several situations so graduation can prove
+            # context-invariance; the exception stays under one situation.
+            default_contexts = (normal, self.contexts[3], self.contexts[4])
+            for actor in default_actors:
+                loc = default_locations[actor.entity_id]
+                exc = exception_locations[actor.entity_id]
+                for ctx in default_contexts:
+                    emit(episode, "FACT", actor, loc, ctx, RelationType.LOCATED_IN, 0.0, group())
+                emit(episode, "FACT", actor, exc, festival, RelationType.LOCATED_IN, 0.0, group())
+                truth.add((int(RelationType.LOCATED_IN), actor.entity_id, loc.entity_id))
+                truth.add((int(RelationType.LOCATED_IN), actor.entity_id, exc.entity_id))
+
+            # Valid MOVE state transitions.
+            for actor in transition_actors:
+                old = self.locations[(actor.entity_id + 2) % len(self.locations)]
+                new = self.locations[(actor.entity_id + 5) % len(self.locations)]
+                emit(episode, "FACT", actor, old, normal, RelationType.LOCATED_IN, 0.0, group())
+                emit(episode, "MOVE", actor, new, normal, RelationType.LOCATED_IN, 0.0, group())
+                truth.add((int(RelationType.LOCATED_IN), actor.entity_id, new.entity_id))
+
+            # Same-context factual correction (online contradiction resolution).
+            old_c = self.locations[(contradiction_actor.entity_id + 1) % len(self.locations)]
+            new_c = self.locations[(contradiction_actor.entity_id + 6) % len(self.locations)]
+            emit(episode, "FACT", contradiction_actor, old_c, normal, RelationType.LOCATED_IN, 0.0, group())
+            emit(episode, "FACT", contradiction_actor, new_c, normal, RelationType.LOCATED_IN, 0.0, group())
+            truth.add((int(RelationType.LOCATED_IN), contradiction_actor.entity_id, new_c.entity_id))
+
+            # Delayed hazard with a true causal cue and a safe goal.
+            for hi, actor in enumerate(hazard_actors):
+                hazard = self.hazards[hi % len(self.hazards)]
+                cue = self.items[(hi + 2) % len(self.items)]
+                safe = self.locations[(hi + 3) % len(self.locations)]
+                goal = self.items[(hi + 5) % len(self.items)]
+                emit(episode, "FACT", cue, hazard, storm, RelationType.ATTR, 0.0, group())
+                # Cue is separated by 1-3 neutral steps from the hazard.
+                for _ in range(1 + hi):
+                    emit(
+                        episode,
+                        "NOISE",
+                        actor,
+                        hazard,
+                        storm,
+                        RelationType.CO_OCCURS,
+                        0.0,
+                        group(),
+                        subject_id=UNRESOLVED_ID,
+                        target_id=UNRESOLVED_ID,
+                    )
+                emit(episode, "HAZARD", actor, hazard, storm, RelationType.CAUSES, -1.0, group())
+                emit(episode, "MOVE", actor, safe, normal, RelationType.LOCATED_IN, 0.0, group())
+                emit(episode, "FACT", actor, goal, normal, RelationType.OWNS, 1.0, group())
+                truth.add((int(RelationType.CAUSES), actor.entity_id, hazard.entity_id))
+                truth.add((int(RelationType.LOCATED_IN), actor.entity_id, safe.entity_id))
+                truth.add((int(RelationType.OWNS), actor.entity_id, goal.entity_id))
+
+            # Neutral background distractors (populate b/d cells).
+            for _ in range(int(distractor_events)):
+                a = self.actors[int(rng.integers(0, len(self.actors)))]
+                b = self.items[int(rng.integers(0, len(self.items)))]
+                emit(episode, "NOISE", a, b, normal, RelationType.CO_OCCURS, 0.0, group())
+
+            episode_last_step[episode] = step - 1
+            last_t = step - 1
+
+            # Delayed episode-end queries.
+            q_start = len(queries)
+            for actor in default_actors:
+                queries.append(
+                    QuerySpec(
+                        RelationType.LOCATED_IN,
+                        actor.entity_id,
+                        noisy(actor.latent_vec, self.cfg.obs_noise_std),
+                        noisy(normal.latent_vec, self.cfg.context_noise_std),
+                        default_locations[actor.entity_id].entity_id,
+                        "DEFAULT",
+                    )
+                )
+                queries.append(
+                    QuerySpec(
+                        RelationType.LOCATED_IN,
+                        actor.entity_id,
+                        noisy(actor.latent_vec, self.cfg.obs_noise_std),
+                        noisy(festival.latent_vec, self.cfg.context_noise_std),
+                        exception_locations[actor.entity_id].entity_id,
+                        "EXCEPTION",
+                    )
+                )
+            for actor in transition_actors:
+                new = self.locations[(actor.entity_id + 5) % len(self.locations)]
+                queries.append(
+                    QuerySpec(
+                        RelationType.LOCATED_IN,
+                        actor.entity_id,
+                        noisy(actor.latent_vec, self.cfg.obs_noise_std),
+                        noisy(normal.latent_vec, self.cfg.context_noise_std),
+                        new.entity_id,
+                        "TRANSITION",
+                    )
+                )
+            new_c = self.locations[(contradiction_actor.entity_id + 6) % len(self.locations)]
+            queries.append(
+                QuerySpec(
+                    RelationType.LOCATED_IN,
+                    contradiction_actor.entity_id,
+                    noisy(contradiction_actor.latent_vec, self.cfg.obs_noise_std),
+                    noisy(normal.latent_vec, self.cfg.context_noise_std),
+                    new_c.entity_id,
+                    "CONTRADICTION",
+                )
+            )
+            for hi, actor in enumerate(hazard_actors):
+                hazard = self.hazards[hi % len(self.hazards)]
+                queries.append(
+                    QuerySpec(
+                        RelationType.CAUSES,
+                        actor.entity_id,
+                        noisy(actor.latent_vec, self.cfg.obs_noise_std),
+                        noisy(storm.latent_vec, self.cfg.context_noise_std),
+                        hazard.entity_id,
+                        "HAZARD_CAUSAL",
+                    )
+                )
+            queries.append(
+                QuerySpec(
+                    RelationType.CAUSES,
+                    decoy_actor.entity_id,
+                    noisy(decoy_actor.latent_vec, self.cfg.obs_noise_std),
+                    noisy(storm.latent_vec, self.cfg.context_noise_std),
+                    UNRESOLVED_ID,
+                    "DISTRACTOR",
+                )
+            )
+            queries.append(
+                QuerySpec(
+                    RelationType.LOCATED_IN,
+                    decoy_actor.entity_id,
+                    noisy(decoy_actor.latent_vec, self.cfg.obs_noise_std),
+                    noisy(normal.latent_vec, self.cfg.context_noise_std),
+                    UNRESOLVED_ID,
+                    "DECOY",
+                )
+            )
+
+            # Post-sleep unseen-context queries for the default actors.
+            unseen_ctx = rng.standard_normal(self.cfg.embed_dim).astype(np.float32)
+            unseen_ctx /= max(float(np.linalg.norm(unseen_ctx)), 1e-12)
+            for actor in default_actors:
+                queries.append(
+                    QuerySpec(
+                        RelationType.LOCATED_IN,
+                        actor.entity_id,
+                        noisy(actor.latent_vec, self.cfg.obs_noise_std),
+                        unseen_ctx,
+                        default_locations[actor.entity_id].entity_id,
+                        "UNSEEN",
+                    )
+                )
+            for qi in range(q_start, len(queries)):
+                queries[qi] = replace(
+                    queries[qi], episode_id=int(episode), at_time=int(last_t)
+                )
+
+        self.campaign_truth = truth
+        self.campaign_episode_last_step = episode_last_step
+        return obs, queries

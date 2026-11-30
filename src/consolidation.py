@@ -132,7 +132,7 @@ class Consolidator:
         representatives: List[SlotRecord] = []
         for rec in records:
             if any(
-                float(hamming_similarity(rec.c_slow, rep.c_slow, self.memory.cfg.hdc_dim)) >= 0.95
+                float(hamming_similarity(rec.c_slow, rep.c_slow, self.memory.cfg.hdc_dim)) >= 0.70
                 for rep in representatives
             ):
                 continue
@@ -176,11 +176,14 @@ class Consolidator:
                 continue
             part = self.memory.backend.partition(handle.rel_id)
             importance = rec.reliability * (1.0 + abs(rec.salience))
-            if importance > cfg.tau_prot:
+            if (not rec.flagged) and importance > cfg.tau_prot:
                 continue  # protected rare/salient record
             factor = cfg.lambda_base + (cfg.lambda_max - cfg.lambda_base) * float(
                 np.clip(rec.reliability, 0.0, 1.0)
             )
+            if rec.flagged:
+                # Flagged records lose tau_prot immunity and decay faster.
+                factor *= float(cfg.flag_decay_multiplier)
             new_r = float(rec.reliability * factor)
             part.reliability[handle.slot] = new_r
             decayed += 1
@@ -287,11 +290,20 @@ class Consolidator:
         )
 
     def refresh(self, *, epoch: Optional[int] = None) -> SleepReport:
-        """Recompute facts from current active records without moving the watermark."""
-        saved = self.last_consolidated_episode_id
-        rep = self.consolidate(int(1e18), epoch=epoch)
-        self.last_consolidated_episode_id = saved
-        return rep
+        """Recompute facts without sweeping episodes beyond the watermark."""
+        eff_epoch = self.last_decay_epoch if epoch is None else int(epoch)
+        if self.last_consolidated_episode_id < 0:
+            self.facts.clear()
+            return SleepReport(
+                applied=False,
+                epoch=eff_epoch,
+                decayed=0,
+                pruned=0,
+                graduated=0,
+                revoked=0,
+                reason="no-consolidation-watermark",
+            )
+        return self.consolidate(self.last_consolidated_episode_id, epoch=epoch)
 
     # ------------------------------------------------------------------
     # Revocation by record provenance

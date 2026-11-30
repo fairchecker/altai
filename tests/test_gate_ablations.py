@@ -118,7 +118,7 @@ def test_shadow_logger_captures_m_minus_t_features() -> None:
 
 
 def test_agent_respects_write_gate() -> None:
-    cfg = MemoryConfig(hdc_dim=256)
+    cfg = MemoryConfig(hdc_dim=256, enable_delayed_capture=False)
     store = EntityStore(embed_dim=16, seed=0)
     items = [store.create_entity(f"i{i}", "item") for i in range(4)]
     ctx = np.ones(16, dtype=np.float32)
