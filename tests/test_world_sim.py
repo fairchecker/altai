@@ -75,6 +75,24 @@ def test_plain_knn_fails_quadrant_b_lookalikes() -> None:
     assert metrics["quad_A_pass_rate"] > 0.80
 
 
+def test_hazard_episode_has_signed_consequences_and_delayed_queries() -> None:
+    cfg = SimConfig(seed=7)
+    env = WorldSimEnv(cfg)
+    obs, queries = env.generate_hazard_episode(episode_id=2, num_events=8)
+    assert len(obs) == 24
+    assert any(o.event_type == "HAZARD" and o.world_reward < 0.0 for o in obs)
+    assert any(o.event_type == "MOVE" for o in obs)
+    assert len(queries) == 24
+    assert {q.quadrant for q in queries} == {"CAUSAL", "HAZARD_LOC", "SAFE_MOVE"}
+
+    knn = PlainKNNMemory()
+    for o in obs:
+        knn.ingest(o)
+    metrics = evaluate_queries(knn, queries, cfg)
+    assert metrics["quad_CAUSAL_pass_rate"] > 0.8
+    assert metrics["quad_SAFE_MOVE_pass_rate"] > 0.8
+
+
 def test_all_four_baselines_run_on_contextual_episode() -> None:
     cfg = SimConfig(seed=42)
     env = WorldSimEnv(cfg)

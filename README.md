@@ -10,7 +10,7 @@ plasticity-gate абляциями.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q          # 41 passed
+.venv/bin/python -m pytest -q          # 42 passed
 ```
 
 В текущем окружении использовался готовый интерпретатор
@@ -34,7 +34,7 @@ python -m experiments.run_m4   # matched-budget gates, 10-seed bootstrap CIs
 
 - `config.py` — SimConfig / AbstentionConfig / MemoryConfig.
 - `src/` — M0–M4 модули (см. шапки файлов).
-- `tests/` — 41 acceptance/regression test.
+- `tests/` — 42 acceptance/regression test.
 - `experiments/` — воспроизводимые benchmark runner’ы.
 
 ## Git

@@ -418,5 +418,215 @@
         "quad_EXCEPTION_pass_rate": 0.0
       }
     ]
+  },
+  "hazard": {
+    "PlainKNN": [
+      {
+        "total_reward": 10.0,
+        "mean_reward": 0.4166666666666667,
+        "accuracy": 0.7083333333333334,
+        "wrong_rate": 0.2916666666666667,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.625
+      },
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.6666666666666666,
+        "wrong_rate": 0.3333333333333333,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.375,
+        "quad_SAFE_MOVE_pass_rate": 0.625
+      },
+      {
+        "total_reward": 10.0,
+        "mean_reward": 0.4166666666666667,
+        "accuracy": 0.7083333333333334,
+        "wrong_rate": 0.2916666666666667,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.75,
+        "quad_SAFE_MOVE_pass_rate": 0.375
+      },
+      {
+        "total_reward": 4.0,
+        "mean_reward": 0.16666666666666666,
+        "accuracy": 0.5833333333333334,
+        "wrong_rate": 0.4166666666666667,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.375,
+        "quad_SAFE_MOVE_pass_rate": 0.375
+      },
+      {
+        "total_reward": 12.0,
+        "mean_reward": 0.5,
+        "accuracy": 0.75,
+        "wrong_rate": 0.25,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.625,
+        "quad_SAFE_MOVE_pass_rate": 0.625
+      }
+    ],
+    "NoContext": [
+      {
+        "total_reward": 16.0,
+        "mean_reward": 0.6666666666666666,
+        "accuracy": 0.8333333333333334,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 1.0
+      },
+      {
+        "total_reward": 16.0,
+        "mean_reward": 0.6666666666666666,
+        "accuracy": 0.8333333333333334,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 1.0
+      },
+      {
+        "total_reward": 16.0,
+        "mean_reward": 0.6666666666666666,
+        "accuracy": 0.8333333333333334,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 1.0
+      },
+      {
+        "total_reward": 16.0,
+        "mean_reward": 0.6666666666666666,
+        "accuracy": 0.8333333333333334,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 1.0
+      },
+      {
+        "total_reward": 16.0,
+        "mean_reward": 0.6666666666666666,
+        "accuracy": 0.8333333333333334,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.0,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 1.0
+      }
+    ],
+    "TripleBound": [
+      {
+        "total_reward": 10.0,
+        "mean_reward": 0.4166666666666667,
+        "accuracy": 0.5416666666666666,
+        "wrong_rate": 0.125,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.375,
+        "quad_SAFE_MOVE_pass_rate": 0.25
+      },
+      {
+        "total_reward": 10.0,
+        "mean_reward": 0.4166666666666667,
+        "accuracy": 0.5,
+        "wrong_rate": 0.08333333333333333,
+        "abstention_rate": 0.4166666666666667,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.125,
+        "quad_SAFE_MOVE_pass_rate": 0.375
+      },
+      {
+        "total_reward": 7.0,
+        "mean_reward": 0.2916666666666667,
+        "accuracy": 0.375,
+        "wrong_rate": 0.08333333333333333,
+        "abstention_rate": 0.5416666666666666,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.125,
+        "quad_SAFE_MOVE_pass_rate": 0.0
+      },
+      {
+        "total_reward": 9.0,
+        "mean_reward": 0.375,
+        "accuracy": 0.5,
+        "wrong_rate": 0.125,
+        "abstention_rate": 0.375,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.25,
+        "quad_SAFE_MOVE_pass_rate": 0.25
+      },
+      {
+        "total_reward": 9.0,
+        "mean_reward": 0.375,
+        "accuracy": 0.4166666666666667,
+        "wrong_rate": 0.041666666666666664,
+        "abstention_rate": 0.5416666666666666,
+        "quad_CAUSAL_pass_rate": 1.0,
+        "quad_HAZARD_LOC_pass_rate": 0.125,
+        "quad_SAFE_MOVE_pass_rate": 0.125
+      }
+    ],
+    "FIFO": [
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.5,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 0.5,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.5
+      },
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.5,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 0.5,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.5
+      },
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.5,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 0.5,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.5
+      },
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.5,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 0.5,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.5
+      },
+      {
+        "total_reward": 8.0,
+        "mean_reward": 0.3333333333333333,
+        "accuracy": 0.5,
+        "wrong_rate": 0.16666666666666666,
+        "abstention_rate": 0.3333333333333333,
+        "quad_CAUSAL_pass_rate": 0.5,
+        "quad_HAZARD_LOC_pass_rate": 0.5,
+        "quad_SAFE_MOVE_pass_rate": 0.5
+      }
+    ]
   }
 }
