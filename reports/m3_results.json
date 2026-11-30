@@ -1,0 +1,38 @@
+{
+  "epoch_idempotency": {
+    "first_applied": 1.0,
+    "retry_applied": 0.0,
+    "retry_identical": 1.0,
+    "epoch_advance_changes": 1.0,
+    "last_epoch": 2.0
+  },
+  "rare_survival": {
+    "rare_alive": 1.0,
+    "rare_reliability": 0.8999999761581421,
+    "common_alive": 0.0,
+    "epochs": 20.0
+  },
+  "contradiction_and_transition": {
+    "same_context_contradictions": 1.0,
+    "old_invalidated": 1.0,
+    "transition_superseded": 1.0,
+    "transition_false_contradictions": 0.0,
+    "q_at_4_old": 1.0,
+    "q_at_5_new": 1.0
+  },
+  "graduation": {
+    "graduated": 1.0,
+    "facts": 1.0,
+    "episodic_unseen_correct": 0.3,
+    "episodic_unseen_wrong": 0.0,
+    "episodic_unseen_abstain": 0.7,
+    "semantic_unseen_correct": 1.0,
+    "semantic_unseen_wrong": 0.0,
+    "semantic_unseen_abstain": 0.0,
+    "unseen_recall_gain_pts": 70.0,
+    "exception_recall": 1.0,
+    "ltm_source_rate": 0.3,
+    "semantic_source_rate": 0.7,
+    "fact_revoked_after_episode_invalidated": 1.0
+  }
+}

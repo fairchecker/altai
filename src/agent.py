@@ -15,6 +15,7 @@ import numpy as np
 
 from config import MemoryConfig
 from src.context import ContextState, ContextTracker, direct_context_state
+from src.consolidation import Consolidator
 from src.eligibility import EligibilityTracker, Signature
 from src.hdc_ops import SimHashProjection, hamming_similarity, permute_bits
 from src.index_backend import Handle
@@ -176,10 +177,14 @@ class Agent:
         self.eligibility = EligibilityTracker()
         self.proposer = RelationProposer()
         self.projection = self.ltm.projection
+        self.consolidator: Optional[Consolidator] = None
         self._prev_obs = None
         self._initialised = True
 
     # -- lifecycle --------------------------------------------------------
+    def attach_consolidator(self, consolidator: Consolidator) -> None:
+        self.consolidator = consolidator
+
     def start_episode(self, episode_id: int, reset_wm: bool = False) -> None:
         self.episode_id = int(episode_id)
         self.tracker.reset(episode_id)
@@ -265,9 +270,16 @@ class Agent:
                     feat = self._gate_features(cand, state)
                     if not self.gate(feat):
                         continue
-                self.ltm.write(cand, write_state)
+                handle = self.ltm.write(cand, write_state)
                 self.wm.add(cand, write_state, self.projection)
                 written += 1
+                if handle is not None and self.consolidator is not None and cand.is_state_transition:
+                    self.consolidator.apply_state_transition(
+                        int(cand.rel_id),
+                        int(cand.subject_id),
+                        int(obs.step_t),
+                        keep_handle=handle,
+                    )
                 if self.shadow_logger is not None:
                     self.shadow_logger(
                         {
@@ -328,10 +340,16 @@ class Agent:
             self.projection,
         )
         if wm_ans.abstained:
-            return ltm_ans
-        if ltm_ans.abstained:
-            return wm_ans
-        return wm_ans if wm_ans.confidence > ltm_ans.confidence else ltm_ans
+            chosen = ltm_ans
+        elif ltm_ans.abstained:
+            chosen = wm_ans
+        else:
+            chosen = wm_ans if wm_ans.confidence > ltm_ans.confidence else ltm_ans
+        if chosen.abstained and self.consolidator is not None:
+            sem = self.consolidator.semantic_answer(int(query.rel_id), int(query.subject_id))
+            if sem is not None and not sem.abstained:
+                return sem
+        return chosen
 
     def query_feedback(self, answer: QueryAnswer, reward: float) -> None:
         """A -1 answer flags contributing records; no pragmatic salience update."""
