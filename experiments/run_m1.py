@@ -449,6 +449,224 @@ def bench_arena() -> Dict[str, float]:
     }
 
 
+
+# ---------------------------------------------------------------------------
+# 7. Noisy 200-context sweep (falsification-table check)
+# ---------------------------------------------------------------------------
+def _noisy(v: np.ndarray, sigma: float, rng: np.random.Generator) -> np.ndarray:
+    if sigma <= 0.0:
+        return np.asarray(v, dtype=np.float32)
+    x = v + rng.normal(0.0, sigma, size=v.shape)
+    return (x / np.linalg.norm(x)).astype(np.float32)
+
+
+def bench_200_contexts_noisy(
+    hdc_dim: int = 512, n_keys: int = 5, n_contexts: int = 200
+) -> Dict[str, Dict[str, float]]:
+    out: Dict[str, Dict[str, float]] = {}
+    embed = 128
+    for sigma in (0.0, 0.05, 0.08):
+        rng = np.random.default_rng(900)
+        subjects = random_unit_vectors(n_keys, embed, seed=901)
+        values = random_unit_vectors(n_contexts, embed, seed=902)
+        contexts = random_unit_vectors(n_contexts, embed, seed=903)
+        mem = KVMemory(
+            MemoryConfig(hdc_dim=hdc_dim),
+            embed_dim=embed,
+            seed=904,
+            max_slots_per_rel=n_keys * n_contexts + 32,
+        )
+        tb = TripleBoundMemory(embed_dim=embed, hdc_dim=hdc_dim, seed=905)
+        from src.world_sim import Observation, QuerySpec
+
+        for k in range(n_keys):
+            for j in range(n_contexts):
+                sv = _noisy(subjects[k], sigma, rng)
+                vv = _noisy(values[j], sigma, rng)
+                cv = _noisy(contexts[j], sigma, rng)
+                mem.write(
+                    _candidate(RelationType.LOCATED_IN, k + 1, j + 100, sv, vv),
+                    direct_context_state(mem.projection.project_bits(cv)),
+                )
+                tb.ingest(
+                    Observation(
+                        0, 0, 0, "FACT", sv, vv, cv, k + 1, j + 100,
+                        RelationType.LOCATED_IN, 0.0,
+                    )
+                )
+        kv_c = kv_w = kv_a = 0
+        tb_c = tb_w = tb_a = 0
+        for k in range(n_keys):
+            for j in range(n_contexts):
+                sv = _noisy(subjects[k], sigma, rng)
+                cv = _noisy(contexts[j], sigma, rng)
+                ans = mem.query(
+                    RelationType.LOCATED_IN,
+                    k + 1,
+                    sv,
+                    direct_context_state(mem.projection.project_bits(cv)),
+                )
+                if ans.abstained:
+                    kv_a += 1
+                elif ans.value_id == j + 100:
+                    kv_c += 1
+                else:
+                    kv_w += 1
+                tans = tb.query(
+                    QuerySpec(
+                        RelationType.LOCATED_IN,
+                        k + 1,
+                        sv,
+                        cv,
+                        j + 100,
+                    )
+                )
+                if tans.abstained:
+                    tb_a += 1
+                elif tans.predicted_id == j + 100:
+                    tb_c += 1
+                else:
+                    tb_w += 1
+        n = max(1, n_keys * n_contexts)
+        out[f"sigma_{sigma:.2f}"] = {
+            "KV_accuracy": kv_c / n,
+            "KV_wrong": kv_w / n,
+            "KV_abstain": kv_a / n,
+            "TB_accuracy": tb_c / n,
+            "TB_wrong": tb_w / n,
+            "TB_abstain": tb_a / n,
+        }
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 8. Calibrated abstention on ambiguous context pairs
+# ---------------------------------------------------------------------------
+def _ambiguous_case(seed: int, hdc_dim: int = 256, sigma: float = 0.06):
+    rng = np.random.default_rng(seed)
+    nk, nctx = 10, 10
+    subjects = random_unit_vectors(nk, 64, seed=seed + 1)
+    values = random_unit_vectors(nk * 4, 64, seed=seed + 2)
+    contexts = random_unit_vectors(nctx, 64, seed=seed + 3)
+    mem = KVMemory(
+        MemoryConfig(hdc_dim=hdc_dim),
+        embed_dim=64,
+        seed=seed + 4,
+        max_slots_per_rel=2000,
+    )
+    queries = []
+    for k in range(nk):
+        for j in range(nctx):
+            ambiguous = rng.random() < 0.5
+            c1 = _noisy(contexts[j], sigma, rng)
+            mem.write(
+                _candidate(RelationType.LOCATED_IN, k + 1, k * 4, subjects[k], values[k * 4]),
+                direct_context_state(mem.projection.project_bits(c1)),
+            )
+            expected = k * 4
+            if ambiguous:
+                c2 = _noisy(contexts[j], sigma, rng)
+                mem.write(
+                    _candidate(
+                        RelationType.LOCATED_IN,
+                        k + 1,
+                        k * 4 + 1,
+                        subjects[k],
+                        values[k * 4 + 1],
+                    ),
+                    direct_context_state(mem.projection.project_bits(c2)),
+                )
+                expected = k * 4 if rng.random() < 0.5 else k * 4 + 1
+            queries.append((k, expected, _noisy(contexts[j], sigma, rng)))
+    return subjects, mem, queries
+
+
+def _ambiguous_eval(subjects, mem, queries, policy):
+    old = mem.policy
+    mem.policy = policy
+    correct = wrong = abstained = 0
+    for k, expected, qc in queries:
+        ans = mem.query(
+            RelationType.LOCATED_IN,
+            k + 1,
+            subjects[k],
+            direct_context_state(mem.projection.project_bits(qc)),
+        )
+        if ans.abstained:
+            abstained += 1
+        elif ans.value_id == expected:
+            correct += 1
+        else:
+            wrong += 1
+    mem.policy = old
+    return correct, wrong, abstained
+
+
+def bench_ambiguous_abstention(seeds: Sequence[int], hdc_dim: int = 256) -> Dict[str, float]:
+    default_tot = [0, 0, 0]
+    calibrated_tot = [0, 0, 0]
+    ece_vals = []
+    curve = None
+    for seed in seeds:
+        subjects, mem, queries = _ambiguous_case(seed, hdc_dim)
+        samples = []
+        for k, expected, qc in queries:
+            ans = mem.query(
+                RelationType.LOCATED_IN,
+                k + 1,
+                subjects[k],
+                direct_context_state(mem.projection.project_bits(qc)),
+            )
+            feats = ans.features if ans.features is not None else np.zeros(6)
+            correct = int(not ans.abstained and ans.value_id == expected)
+            samples.append(
+                CalibrationSample(
+                    features=feats,
+                    correct=correct,
+                    reward_if_answered=1.0 if correct else -1.0,
+                    true_value_id=expected,
+                )
+            )
+        policy = DecisionPolicy()
+        policy.fit(samples)
+        test_subjects2, test_mem, test_queries = _ambiguous_case(seed + 100, hdc_dim)
+        d = _ambiguous_eval(test_subjects2, test_mem, test_queries, DecisionPolicy(AbstentionConfig()))
+        c = _ambiguous_eval(test_subjects2, test_mem, test_queries, policy)
+        for i in range(3):
+            default_tot[i] += d[i]
+            calibrated_tot[i] += c[i]
+        probs = []
+        ys = []
+        for k, expected, qc in test_queries:
+            ans = test_mem.query(
+                RelationType.LOCATED_IN,
+                k + 1,
+                test_subjects2[k],
+                direct_context_state(test_mem.projection.project_bits(qc)),
+            )
+            if ans.features is not None:
+                probs.append(policy.confidence(ans.features, ans.confidence))
+                ys.append(int(not ans.abstained and ans.value_id == expected))
+        ece_vals.append(_expected_calibration_error(np.array(probs), np.array(ys)))
+        if curve is None:
+            curve = risk_coverage_curve(np.array(probs), np.array(ys), n_points=10)
+    n = max(1, sum(default_tot))
+    return {
+        "n": float(n),
+        "default_correct": float(default_tot[0]),
+        "default_wrong": float(default_tot[1]),
+        "default_abstain": float(default_tot[2]),
+        "calibrated_correct": float(calibrated_tot[0]),
+        "calibrated_wrong": float(calibrated_tot[1]),
+        "calibrated_abstain": float(calibrated_tot[2]),
+        "wrong_reduction": float(
+            (default_tot[1] - calibrated_tot[1]) / max(1, default_tot[1])
+        ),
+        "ece_mean": float(mean(ece_vals)),
+        "risk_coverage_first": curve or [],
+    }
+
+
 def main() -> None:
     out = {
         "simhash": simhash_report(),
@@ -458,6 +676,8 @@ def main() -> None:
         "calibrated_abstention": bench_calibrated_abstention(),
         "generational_safety": bench_generational_safety(),
         "arena": bench_arena(),
+        "200_contexts_noise": bench_200_contexts_noisy(),
+        "ambiguous_abstention": bench_ambiguous_abstention(seeds=[42, 43, 44, 45, 46]),
     }
     REPORTS.mkdir(exist_ok=True)
     (REPORTS / "m1_results.json").write_text(json.dumps(out, indent=2, default=float))

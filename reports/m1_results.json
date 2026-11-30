@@ -272,9 +272,88 @@
     "slot_reuse_stales_old_handle": true
   },
   "arena": {
-    "bytes_per_slot": 2113.0,
+    "bytes_per_slot": 2118.0,
     "meets_2208_budget": 1.0,
-    "bytes_100k_slots": 211300000.0,
-    "bytes_120k_slots": 253560000.0
+    "bytes_100k_slots": 211800000.0,
+    "bytes_120k_slots": 254160000.0
+  },
+  "200_contexts_noise": {
+    "sigma_0.00": {
+      "KV_accuracy": 1.0,
+      "KV_wrong": 0.0,
+      "KV_abstain": 0.0,
+      "TB_accuracy": 1.0,
+      "TB_wrong": 0.0,
+      "TB_abstain": 0.0
+    },
+    "sigma_0.05": {
+      "KV_accuracy": 0.925,
+      "KV_wrong": 0.0,
+      "KV_abstain": 0.075,
+      "TB_accuracy": 0.996,
+      "TB_wrong": 0.001,
+      "TB_abstain": 0.003
+    },
+    "sigma_0.08": {
+      "KV_accuracy": 0.214,
+      "KV_wrong": 0.003,
+      "KV_abstain": 0.783,
+      "TB_accuracy": 0.273,
+      "TB_wrong": 0.108,
+      "TB_abstain": 0.619
+    }
+  },
+  "ambiguous_abstention": {
+    "n": 500.0,
+    "default_correct": 262.0,
+    "default_wrong": 4.0,
+    "default_abstain": 234.0,
+    "calibrated_correct": 261.0,
+    "calibrated_wrong": 2.0,
+    "calibrated_abstain": 237.0,
+    "wrong_reduction": 0.5,
+    "ece_mean": 0.05436307598956302,
+    "risk_coverage_first": [
+      [
+        0.1,
+        0.0
+      ],
+      [
+        0.2,
+        0.0
+      ],
+      [
+        0.3,
+        0.0
+      ],
+      [
+        0.4,
+        0.0
+      ],
+      [
+        0.5,
+        0.0
+      ],
+      [
+        0.6,
+        0.15000000000000002
+      ],
+      [
+        0.7,
+        0.27142857142857146
+      ],
+      [
+        0.8,
+        0.36250000000000004
+      ],
+      [
+        0.9,
+        0.43333333333333335
+      ],
+      [
+        1.0,
+        0.49
+      ]
+    ]
   }
 }
