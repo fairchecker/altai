@@ -33,12 +33,13 @@ def _make_memories(cfg: SimConfig):
 
 
 def run(seeds: list[int]) -> dict:
-    results: dict[str, dict] = {"2x2": {}, "contextual": {}}
+    results: dict[str, dict] = {"2x2": {}, "contextual": {}, "hazard": {}}
     for seed in seeds:
         cfg = SimConfig(seed=seed)
         env = WorldSimEnv(cfg)
         obs, queries = env.generate_2x2_benchmark(episode_id=0)
         ctx_obs, ctx_queries = env.generate_contextual_episode(episode_id=1, num_distractors=15)
+        haz_obs, haz_queries = env.generate_hazard_episode(episode_id=2, num_events=8)
         for name, mem in _make_memories(cfg).items():
             for o in obs:
                 mem.ingest(o)
@@ -48,6 +49,12 @@ def run(seeds: list[int]) -> dict:
                 mem.ingest(o)
             results["contextual"].setdefault(name, []).append(
                 evaluate_queries(mem, ctx_queries, cfg)
+            )
+
+            for o in haz_obs:
+                mem.ingest(o)
+            results["hazard"].setdefault(name, []).append(
+                evaluate_queries(mem, haz_queries, cfg)
             )
     return results
 

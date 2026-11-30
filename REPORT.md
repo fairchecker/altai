@@ -2,7 +2,7 @@
 
 Репозиторий: `/home/bob/Documents/Code/altai`  
 Спецификация: `hdc_kv_adaptive_associative_intelligence_spec_v5_1.md` (v5.1)  
-Итоговый статус: **M0–M4 реализованы, 41 pytest-тест проходит, все эксперименты воспроизводимы командами из раздела «Запуск».**
+Итоговый статус: **M0–M4 реализованы, 42 pytest-теста проходят, все эксперименты воспроизводимы командами из раздела «Запуск».**
 
 ---
 
@@ -10,11 +10,11 @@
 
 | Milestone | Статус | Главный измеренный результат |
 |---|---|---|
-| **M0** | Готов | 5/5 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward 0.767 |
+| **M0** | Готов | 6/6 тестов; 2×2: все baseline’ы проходят A/C/D и проваливают B (pass rate 0.0); TripleBound на contextual episode: mean reward 0.767 |
 | **M1** | Готов | KVMemory: 2×2 pass rate **1.00** по всем квадрантам; SimHash angular MAE **0.0125**; арена **2118 B/slot** ≤ 2208; generational safety — все проверки true |
 | **M2** | Готов | ΔP истинной причины **0.810** против дистрактора **0.018**; random-seen: WM echo error **0.214** vs LTM **0.612**; random-unseen WM **0.773**; WorldSim queries **12/12** |
 | **M3** | Готов | retry `sleep(1)` побитово идентичен; редкая запись выживает 20 эпох, обычная удалена; graduation даёт **+70 п.п.** recall на unseen-контексте при exception recall **1.00**; revoke факта работает |
-| **M4** | Готов | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP остаётся; REINFORCE F1 **0.021**, CI **[-0.633, -0.455]** → удалён из архитектуры |
+| **M4** | Готов | ShadowMLP F1 **0.567** vs Heuristic **0.341**, paired bootstrap 95% CI **[0.153, 0.304]** → MLP остаётся; REINFORCE F1 **0.021**, CI **[-0.633, -0.455]** → выведен из архитектуры (класс сохранён только для абляции) |
 
 Главный отрицательный результат: **критерий «Factored Content + Context Keys бьёт TripleBound на ≥15 п.п. при 200 contexts/key или 45% context flips» не подтверждён** на реализованных бенчмарках (подробно в §3.4 и §7). Механизм оставлен из-за identity-gating (квадрант B: 100% против 0% у всех baseline’ов), но заявлять преимущество по 200 контекстам нет оснований.
 
@@ -62,7 +62,7 @@ src/
   agent.py                 # M2: online loop, WM, query feedback, gate hook
   consolidation.py         # M3: epochs, decay, contradictions, graduation
   plasticity_gate.py       # M4: Heuristic, RateMatchedRandom, ShadowMLP, REINFORCE
-tests/                     # 41 тест
+tests/                     # 42 теста
 experiments/run_m0..m4.py  # воспроизводимые эксперименты
 reports/m0..m4_results.json# сырые измеренные результаты
 pytest.ini
@@ -94,7 +94,7 @@ main
 - Исходные файлы переименованы в структуру спецификации: `project_configuration.py → config.py`, `persistent_entity_store.py → src/entity_store.py`, `stage_a_oracle_assisted_relation_proposer.py → src/relation_proposer.py`, `stateful_worldsim_environment.py → src/world_sim.py`, `milestone_0_baselines_and_evaluator.py → src/baselines.py`, `milestone_0_pytest_suite.py → tests/test_world_sim.py`.
 - `EntityStore`: int64 ID, `resolve_identity` принимает только `explicit_id`/`confirmed_id`, перцептивное сходство никогда не резолвит identity; look-alike пары с контролируемым cosine.
 - `RelationProposer`: Stage A, превращает структурированные события в `CandidateRelation`; поддержаны `NEXT`, `LOCATED_IN`, `OWNS`, `CAUSES`, `CO_OCCURS`, `ATTR`; `MOVE` помечается как state transition.
-- `WorldSimEnv`: детерминированный 2×2 benchmark (A/B/C/D) и contextual episode с default/exception правилами, шумовыми дистракторами и отложенными запросами.
+- `WorldSimEnv`: детерминированный 2×2 benchmark (A/B/C/D), contextual episode с default/exception правилами, шумовыми дистракторами и отложенными запросами, а также hazard episode: `CAUSES actor -> hazard` с `world_reward=-1`, `hazard -> location` и безопасный `MOVE`; отложенные запросы `CAUSAL`, `HAZARD_LOC`, `SAFE_MOVE`.
 - Baseline’ы: `PlainKNNMemory`, `NoContextMemory`, `TripleBoundMemory` (элементное связывание subject·rel·context), `FIFOMemory`; evaluator с reward +1/0/−1 и разбивкой по квадрантам.
 - `experiments/run_m0.py` — 5 seed’ов, JSON и markdown-таблица.
 
@@ -124,11 +124,23 @@ Contextual episode (12 запросов на seed):
 | TripleBound | **0.767** | 0.60 | 1.00 |
 | FIFO | 0.000 | 0.00 | 0.00 |
 
+Hazard episode (8 событий/seed, 24 запроса; `world_reward=-1` у hazard, 0 у safe move):
+
+| Memory | mean reward | accuracy | wrong | abstain | CAUSAL | HAZARD_LOC | SAFE_MOVE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PlainKNN | 0.367 | 0.683 | 0.317 | 0.000 | 1.00 | 0.525 | 0.525 |
+| NoContext | **0.667** | **0.833** | 0.167 | 0.000 | 1.00 | 0.500 | 1.00 |
+| TripleBound | 0.375 | 0.467 | 0.092 | 0.442 | 1.00 | 0.200 | 0.200 |
+| FIFO | 0.333 | 0.500 | 0.167 | 0.333 | 0.500 | 0.500 | 0.500 |
+
+NoContext выигрывает hazard suite: ключи `(rel, subject)` для `CAUSES` и `LOCATED_IN` фактически уникальны на актора/опасность, перезапись не мешает, а context-binding TripleBound страдает от повторного использования одной hazard разными акторами и от смешения контекстов storm/normal. Это хороший отрицательный контроль: контекстное связывание не является универсально лучшим.
+
 ### 3.4 Почему получилось именно так
 
 - Все baseline’ы, кроме TripleBound, игнорируют контекст, поэтому на contextual episode либо перезаписывают default исключением (NoContext), либо вытесняют ассоциации шумом (FIFO), либо путают default/exception (PlainKNN).
 - TripleBound связывает subject·rel·context и потому разделяет default/exception, но **не разделяет identity и similarity**: на квадранте B он, как и все, отвечает локацией look-alike. Это ровно та проблема, ради которой вводится `EntityStore` + identity-gating в M1.
 - Abstention на квадранте D у всех — следствие отсутствия записей `OWNS`, а не интеллекта.
+- Hazard suite показывает обратную сторону TripleBound: при повторяющихся hazard-сущностях и двух контекстах (storm/normal) связанный ключ теряет точность, тогда как простая перезапись `(rel, subject)` случайно оказывается сильной. Это ещё один аргумент, что 200-context критерий надо проверять на адверсариальном, а не на случайном наборе.
 
 ---
 
@@ -399,7 +411,7 @@ Paired bootstrap (F1):
 
 ### 7.3 Что не сработало и почему
 
-- **REINFORCE удалён по критерию спецификации.** Даже после 20 эпох обучения на 10 pilot-задачах он даёт F1 0.021 против 0.567 у supervised MLP; дисперсия ниже, но среднее катастрофически ниже. Причина — разреженная бинарная награда и отсутствие credit assignment на уровне эпизода; supervised LOO с готовыми метками utility принципиально сильнее.
+- **REINFORCE выведен из рабочей архитектуры по критерию спецификации.** Класс и эксперимент сохранены только для воспроизведения отрицательного результата; в `Agent` он не подключён. Даже после 20 эпох обучения на 10 pilot-задачах он даёт F1 0.021 против 0.567 у supervised MLP; дисперсия ниже, но среднее катастрофически ниже. Причина — разреженная бинарная награда и отсутствие credit assignment на уровне эпизода; supervised LOO с готовыми метками utility принципиально сильнее.
 - **MLP обыгрывает Heuristic на синтетическом gate-benchmark, а не на полном агенте.** Признаки и метки сгенерированы по контракту M4, но не из полного WorldSim-rollout. Интеграция в `Agent` проверена функционально (тест gate пропускает/блокирует записи), но end-to-end выигрыш MLP в WorldSim не измерен.
 - **«LOO» реализован как M<sub>−t</sub>-features, а не как переобучение N−1 моделей.** Это соответствует формулировке «common reference M<sub>−t</sub>» в спецификации, но строгий leave-one-out retraining не делался; это ограничение зафиксировано.
 - **NoGate пишет все 80 записей и получает F1=0:** при конфликтующих значениях под одним subject/context margin близок к нулю, политика abstain’ит. Это иллюстрирует, что abstention-политика может маскировать плохую память; accuracy/F1 честно считают abstain ошибкой.
@@ -417,7 +429,7 @@ Paired bootstrap (F1):
 | Epistemic learning progress | Отвергает WM-memorized random continuations | 4-regime trap: WM echo 0.214, unseen 0.773, held-out Δ −0.026 | **Подтверждено качественно**; pragmatic-only baseline не реализован |
 | Episodic→semantic graduation | +20 п.п. unseen recall, ≤5 п.п. падения exception | +70 п.п.; exception 1.00 (0 degradation) | **Оставить** |
 | LOO supervised MLP | Значимо лучше Heuristic по 95% CI на 10 seed’ах | +0.226, CI [0.153, 0.304] | **Оставить** |
-| REINFORCE training | Не хуже supervised LOO по F1/дисперсии | −0.546, CI [−0.633, −0.455] | **Удалить** (не используется в архитектуре) |
+| REINFORCE training | Не хуже supervised LOO по F1/дисперсии | −0.546, CI [−0.633, −0.455] | **Вывести из архитектуры**; код сохранён только как ablation |
 
 Два «не проверено» — не скрытые провалы, а явно незакрытые пункты: для них нет реализованного baseline’а/механизма, поэтому численного вердикта нет.
 
@@ -458,7 +470,7 @@ Paired bootstrap (F1):
 ```bash
 cd /home/bob/Documents/Code/altai
 /root/.venv-wsp/bin/python -m pytest -q
-# 41 passed
+# 42 passed
 
 /root/.venv-wsp/bin/python -m experiments.run_m0
 /root/.venv-wsp/bin/python -m experiments.run_m1
@@ -471,10 +483,10 @@ cd /home/bob/Documents/Code/altai
 
 | Файл | Содержимое |
 |---|---|
-| `reports/m0_results.json` | 2×2 и contextual baseline’ы, 5 seed’ов |
+| `reports/m0_results.json` | 2×2, contextual и hazard baseline’ы, 5 seed’ов |
 | `reports/m1_results.json` | SimHash, 2×2, 200 ctx, drift, calibration, arena, c_fast |
 | `reports/m2_results.json` | 4-regime, ΔP, WorldSim queries |
 | `reports/m3_results.json` | epochs, rare survival, contradictions, graduation |
 | `reports/m4_results.json` | per-gate метрики, paired bootstrap CI |
 
-Проверка после последнего изменения кода: `pytest -q` → **41 passed** (~27 s). Все числа в отчёте взяты из JSON-артефактов, а не оценены на глаз.
+Проверка после последнего изменения кода: `pytest -q` → **42 passed** (~28 s). Все числа в отчёте взяты из JSON-артефактов, а не оценены на глаз.

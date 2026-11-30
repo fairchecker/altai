@@ -11,7 +11,6 @@ Run: python -m experiments.run_m4
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean, pstdev
@@ -199,7 +198,6 @@ def run_gates(test_seeds: Sequence[int], pilot_seeds: Sequence[int]) -> Dict[str
         "REINFORCE": {"accuracy": [], "f1": [], "abstention_rate": [], "writes": []},
     }
 
-    t0 = time.perf_counter()
     # One REINFORCE policy trained on the pilot stream via bandit feedback.
     policy = ReinforceGate(seed=7)
     for epoch in range(20):
@@ -212,10 +210,8 @@ def run_gates(test_seeds: Sequence[int], pilot_seeds: Sequence[int]) -> Dict[str
                 if action:
                     reward = 1.0 if c.label == 1 else -1.0
                 policy.update(c.features, action, reward, baseline=0.0)
-    print(f"reinforce train {time.perf_counter()-t0:.1f}s", flush=True)
 
     for test_seed in test_seeds:
-        ts = time.perf_counter()
         task = make_task(test_seed)
         feats = np.stack([c.features for c in task.candidates], axis=0)
 
@@ -232,9 +228,7 @@ def run_gates(test_seeds: Sequence[int], pilot_seeds: Sequence[int]) -> Dict[str
             extra = fill_rng.choice(missing, size=k - len(random_selected), replace=False)
             random_selected.extend(int(i) for i in extra)
 
-        tm = time.perf_counter()
         mlp = ShadowMLPGate(seed=test_seed).fit(buffer, epochs=200)
-        print(f"  seed {test_seed}: mlp fit {time.perf_counter()-tm:.1f}s", flush=True)
         mlp_selected = list(mlp.select_top_k(feats, k).tolist())
         labels = np.array([c.label for c in task.candidates])
         oracle_order = np.argsort(labels + np.random.default_rng(test_seed + 99).random(len(labels)))[::-1]
@@ -252,14 +246,11 @@ def run_gates(test_seeds: Sequence[int], pilot_seeds: Sequence[int]) -> Dict[str
             "REINFORCE": reinforce_selected,
         }
         for name, selected in selections.items():
-            te = time.perf_counter()
             m = evaluate_selection(task, selected, seed=test_seed)
-            print(f"  seed {test_seed}: eval {name} {time.perf_counter()-te:.2f}s", flush=True)
             rows[name]["accuracy"].append(m["accuracy"])
             rows[name]["f1"].append(m["f1"])
             rows[name]["abstention_rate"].append(m["abstention_rate"])
             rows[name]["writes"].append(float(len(selected)))
-        print(f"  seed {test_seed}: total {time.perf_counter()-ts:.1f}s", flush=True)
 
     summary: Dict[str, object] = {"per_gate": {}, "paired": {}, "k_heuristic_mean": float(mean(rows["Heuristic"]["writes"]))}
     for name, cols in rows.items():

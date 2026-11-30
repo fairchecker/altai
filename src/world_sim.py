@@ -310,3 +310,107 @@ class WorldSimEnv:
             )
 
         return observations, queries
+    def generate_hazard_episode(
+        self,
+        episode_id: int = 2,
+        num_events: Optional[int] = None,
+    ) -> Tuple[List[Observation], List[QuerySpec]]:
+        """Action -> hazard -> consequence stream with delayed +/-1 queries.
+
+        A hazard event carries world_reward=-1 (signed valence); a safe move
+        carries world_reward=0. Delayed queries ask for the causal hazard under
+        storm and for the actor's safe location under normal conditions.
+        """
+        n = len(self.actors) if num_events is None else min(num_events, len(self.actors))
+        ctx_storm = self.contexts[2]
+        ctx_normal = self.contexts[0]
+        observations: List[Observation] = []
+        queries: List[QuerySpec] = []
+        step = 0
+        for i in range(n):
+            actor = self.actors[i]
+            hazard = self.hazards[i % len(self.hazards)]
+            loc = self.locations[i % len(self.locations)]
+            safe = self.locations[(i + 2) % len(self.locations)]
+            group = step
+
+            observations.append(
+                Observation(
+                    step_t=step,
+                    episode_id=episode_id,
+                    event_group_id=group,
+                    event_type="HAZARD",
+                    subject_vec=self._noisy_vec(actor.latent_vec, self.cfg.obs_noise_std),
+                    target_vec=self._noisy_vec(hazard.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_storm.latent_vec, self.cfg.context_noise_std),
+                    subject_id=actor.entity_id,
+                    target_id=hazard.entity_id,
+                    rel_hint=RelationType.CAUSES,
+                    world_reward=-1.0,
+                )
+            )
+            step += 1
+            observations.append(
+                Observation(
+                    step_t=step,
+                    episode_id=episode_id,
+                    event_group_id=group,
+                    event_type="FACT",
+                    subject_vec=self._noisy_vec(hazard.latent_vec, self.cfg.obs_noise_std),
+                    target_vec=self._noisy_vec(loc.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_storm.latent_vec, self.cfg.context_noise_std),
+                    subject_id=hazard.entity_id,
+                    target_id=loc.entity_id,
+                    rel_hint=RelationType.LOCATED_IN,
+                    world_reward=0.0,
+                )
+            )
+            step += 1
+            observations.append(
+                Observation(
+                    step_t=step,
+                    episode_id=episode_id,
+                    event_group_id=group + 1000,
+                    event_type="MOVE",
+                    subject_vec=self._noisy_vec(actor.latent_vec, self.cfg.obs_noise_std),
+                    target_vec=self._noisy_vec(safe.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_normal.latent_vec, self.cfg.context_noise_std),
+                    subject_id=actor.entity_id,
+                    target_id=safe.entity_id,
+                    rel_hint=RelationType.LOCATED_IN,
+                    world_reward=0.0,
+                )
+            )
+            step += 1
+
+            queries.append(
+                QuerySpec(
+                    rel_id=RelationType.CAUSES,
+                    subject_id=actor.entity_id,
+                    subject_vec=self._noisy_vec(actor.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_storm.latent_vec, self.cfg.context_noise_std),
+                    expected_value_id=hazard.entity_id,
+                    quadrant="CAUSAL",
+                )
+            )
+            queries.append(
+                QuerySpec(
+                    rel_id=RelationType.LOCATED_IN,
+                    subject_id=hazard.entity_id,
+                    subject_vec=self._noisy_vec(hazard.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_storm.latent_vec, self.cfg.context_noise_std),
+                    expected_value_id=loc.entity_id,
+                    quadrant="HAZARD_LOC",
+                )
+            )
+            queries.append(
+                QuerySpec(
+                    rel_id=RelationType.LOCATED_IN,
+                    subject_id=actor.entity_id,
+                    subject_vec=self._noisy_vec(actor.latent_vec, self.cfg.obs_noise_std),
+                    context_vec=self._noisy_vec(ctx_normal.latent_vec, self.cfg.context_noise_std),
+                    expected_value_id=safe.entity_id,
+                    quadrant="SAFE_MOVE",
+                )
+            )
+        return observations, queries
