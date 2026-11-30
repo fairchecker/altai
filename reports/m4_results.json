@@ -1,0 +1,84 @@
+{
+  "per_gate": {
+    "Heuristic": {
+      "accuracy_mean": 0.3,
+      "f1_mean": 0.34099999999999997,
+      "f1_std": 0.12938358130424088,
+      "abstention_mean": 0.58,
+      "writes_mean": 33.5
+    },
+    "ShadowMLP": {
+      "accuracy_mean": 0.48,
+      "f1_mean": 0.5666666666666667,
+      "f1_std": 0.15634719199411432,
+      "abstention_mean": 0.52,
+      "writes_mean": 33.5
+    },
+    "RateMatchedRandom": {
+      "accuracy_mean": 0.07500000000000001,
+      "f1_mean": 0.08533333333333333,
+      "f1_std": 0.08423775875461073,
+      "abstention_mean": 0.6900000000000001,
+      "writes_mean": 33.5
+    },
+    "Oracle": {
+      "accuracy_mean": 0.49,
+      "f1_mean": 0.5766666666666667,
+      "f1_std": 0.15638272140986534,
+      "abstention_mean": 0.51,
+      "writes_mean": 33.5
+    },
+    "NoGate": {
+      "accuracy_mean": 0.0,
+      "f1_mean": 0.0,
+      "f1_std": 0.0,
+      "abstention_mean": 1.0,
+      "writes_mean": 80.0
+    },
+    "REINFORCE": {
+      "accuracy_mean": 0.02,
+      "f1_mean": 0.020666666666666667,
+      "f1_std": 0.03282275633357645,
+      "abstention_mean": 0.565,
+      "writes_mean": 33.5
+    }
+  },
+  "paired": {
+    "ShadowMLP-Heuristic": {
+      "f1_diff_mean": 0.22566666666666668,
+      "f1_diff_ci_low": 0.15300000000000002,
+      "f1_diff_ci_high": 0.30366666666666664,
+      "accuracy_diff_mean": 0.18,
+      "significant_positive_f1": true
+    },
+    "RateMatchedRandom-Heuristic": {
+      "f1_diff_mean": -0.25566666666666665,
+      "f1_diff_ci_low": -0.33266666666666667,
+      "f1_diff_ci_high": -0.15799166666666675,
+      "accuracy_diff_mean": -0.225,
+      "significant_positive_f1": false
+    },
+    "Oracle-Heuristic": {
+      "f1_diff_mean": 0.2356666666666667,
+      "f1_diff_ci_low": 0.14465833333333333,
+      "f1_diff_ci_high": 0.3313499999999998,
+      "accuracy_diff_mean": 0.19,
+      "significant_positive_f1": true
+    },
+    "ShadowMLP-RateMatchedRandom": {
+      "f1_diff_mean": 0.4813333333333333,
+      "f1_diff_ci_low": 0.38264999999999993,
+      "f1_diff_ci_high": 0.5726666666666665,
+      "accuracy_diff_mean": 0.405,
+      "significant_positive_f1": true
+    },
+    "REINFORCE-ShadowMLP": {
+      "f1_diff_mean": -0.546,
+      "f1_diff_ci_low": -0.6333333333333333,
+      "f1_diff_ci_high": -0.45533333333333337,
+      "accuracy_diff_mean": -0.45999999999999996,
+      "significant_positive_f1": false
+    }
+  },
+  "k_heuristic_mean": 33.5
+}
