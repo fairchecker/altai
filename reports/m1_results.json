@@ -1,0 +1,280 @@
+{
+  "simhash": {
+    "bit_balance_rms": 0.015714663790175675,
+    "bit_balance_max_dev": 0.0576171875,
+    "mean_abs_cross_bit_corr": 0.04691134040652117,
+    "angular_mae": 0.012504547883249562,
+    "n_pairs": 8192
+  },
+  "2x2": {
+    "KVMemory": {
+      "pass_rate": 1.0,
+      "quad_A": 1.0,
+      "quad_B": 1.0,
+      "quad_C": 1.0,
+      "quad_D": 1.0
+    },
+    "PlainKNN": {
+      "mean_reward": 0.25,
+      "accuracy": 0.5,
+      "wrong_rate": 0.25,
+      "abstention_rate": 0.25,
+      "quad_A": 1.0,
+      "quad_B": 0.0,
+      "quad_C": 1.0,
+      "quad_D": 1.0
+    },
+    "NoContext": {
+      "mean_reward": 0.25,
+      "accuracy": 0.5,
+      "wrong_rate": 0.25,
+      "abstention_rate": 0.25,
+      "quad_A": 1.0,
+      "quad_B": 0.0,
+      "quad_C": 1.0,
+      "quad_D": 1.0
+    },
+    "TripleBound": {
+      "mean_reward": 0.25,
+      "accuracy": 0.5,
+      "wrong_rate": 0.25,
+      "abstention_rate": 0.25,
+      "quad_A": 1.0,
+      "quad_B": 0.0,
+      "quad_C": 1.0,
+      "quad_D": 1.0
+    },
+    "FIFO": {
+      "mean_reward": 0.25,
+      "accuracy": 0.5,
+      "wrong_rate": 0.25,
+      "abstention_rate": 0.25,
+      "quad_A": 1.0,
+      "quad_B": 0.0,
+      "quad_C": 1.0,
+      "quad_D": 1.0
+    }
+  },
+  "200_contexts": {
+    "KVMemory": {
+      "accuracy": 1.0,
+      "wrong_rate": 0.0,
+      "abstention_rate": 0.0,
+      "pass_rate": 1.0
+    },
+    "TripleBound": {
+      "accuracy": 1.0,
+      "wrong_rate": 0.0,
+      "abstention_rate": 0.0,
+      "pass_rate": 1.0
+    }
+  },
+  "drift": {
+    "policy": {
+      "coverage": 0.56,
+      "risk": 0.0,
+      "mean_reward": 1.0,
+      "ece": 0.01404623072658416,
+      "tau_p": 0.98,
+      "tau_m": -0.25,
+      "tau_r": 0.0
+    },
+    "flip_0.00": {
+      "KV_default": {
+        "accuracy": 1.0,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.0,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 1.0,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.0,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 1.0,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.0,
+        "pass_rate": 1.0
+      }
+    },
+    "flip_0.15": {
+      "KV_default": {
+        "accuracy": 0.8133333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.18666666666666668,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 0.8133333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.18666666666666668,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 0.8133333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.18666666666666668,
+        "pass_rate": 1.0
+      }
+    },
+    "flip_0.30": {
+      "KV_default": {
+        "accuracy": 0.6133333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.38666666666666666,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 0.6133333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.38666666666666666,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 0.6133333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.38666666666666666,
+        "pass_rate": 1.0
+      }
+    },
+    "flip_0.45": {
+      "KV_default": {
+        "accuracy": 0.5333333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.4666666666666667,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 0.5333333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.4666666666666667,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 0.5333333333333333,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.4666666666666667,
+        "pass_rate": 1.0
+      }
+    },
+    "flip_0.60": {
+      "KV_default": {
+        "accuracy": 0.3466666666666667,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.6533333333333333,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 0.3466666666666667,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.6533333333333333,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 0.3466666666666667,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.6533333333333333,
+        "pass_rate": 1.0
+      }
+    },
+    "flip_0.90": {
+      "KV_default": {
+        "accuracy": 0.05333333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.9466666666666667,
+        "pass_rate": 1.0
+      },
+      "KV_calibrated": {
+        "accuracy": 0.05333333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.9466666666666667,
+        "pass_rate": 1.0
+      },
+      "TripleBound": {
+        "accuracy": 0.05333333333333334,
+        "wrong_rate": 0.0,
+        "abstention_rate": 0.9466666666666667,
+        "pass_rate": 1.0
+      }
+    }
+  },
+  "calibrated_abstention": {
+    "train_policy": {
+      "coverage": 0.68,
+      "risk": 0.0,
+      "mean_reward": 1.0,
+      "ece": 0.012562751939932611,
+      "tau_p": 0.98,
+      "tau_m": -0.25,
+      "tau_r": 0.0
+    },
+    "default": {
+      "accuracy": 0.5866666666666667,
+      "wrong_rate": 0.0,
+      "abstention_rate": 0.41333333333333333,
+      "pass_rate": 1.0
+    },
+    "calibrated": {
+      "accuracy": 0.5866666666666667,
+      "wrong_rate": 0.0,
+      "abstention_rate": 0.41333333333333333,
+      "pass_rate": 1.0
+    },
+    "ece": 0.011206666102122703,
+    "risk_coverage": [
+      [
+        0.10666666666666667,
+        0.0
+      ],
+      [
+        0.2,
+        0.0
+      ],
+      [
+        0.30666666666666664,
+        0.0
+      ],
+      [
+        0.4,
+        0.0
+      ],
+      [
+        0.5066666666666667,
+        0.0
+      ],
+      [
+        0.6,
+        0.022222222222222254
+      ],
+      [
+        0.7066666666666667,
+        0.16981132075471694
+      ],
+      [
+        0.8,
+        0.2666666666666667
+      ],
+      [
+        0.9066666666666666,
+        0.3529411764705882
+      ],
+      [
+        1.0,
+        0.41333333333333333
+      ]
+    ]
+  },
+  "generational_safety": {
+    "initial_reads": true,
+    "invalidate_blocks_read": true,
+    "slot_reuse_stales_old_handle": true
+  },
+  "arena": {
+    "bytes_per_slot": 2113.0,
+    "meets_2208_budget": 1.0,
+    "bytes_100k_slots": 211300000.0,
+    "bytes_120k_slots": 253560000.0
+  }
+}
